@@ -4,6 +4,7 @@ import { ChevronRight, KeyRound, Plus, RotateCcwKey, Trash2 } from 'lucide-react
 import { ApiError } from '../api'
 import { ask, errorText, notify } from '../components/dialogs'
 import { CopyButton, CountPill, Empty, Group, ListStatus, ListToolbar, Modal, PageHeader, RowMenu, SearchInput, type ListLoad } from '../components/ui'
+import { EmptyState } from '../components/EmptyState'
 import { dateOf, dateTimeOf, parseTags, rel } from '../util'
 import { DurationInput, ONE_HOUR, ttlOf } from '../components/Duration'
 import { Select } from '../components/Select'
@@ -73,8 +74,23 @@ export function AuthKeys(props: {
       </ListToolbar>
       <CountPill n={shown.length} one="key" many="keys" />
       <ListStatus load={props.load} what="auth keys" />
-      {props.load?.pending ? null : groups.length === 0 ? (
-        <Empty>{keys.length ? 'No auth keys match.' : `No auth keys.${canWrite ? ` Create one to add machines to ${network.name}.` : ''}`}</Empty>
+      {props.load?.pending ? null : keys.length === 0 ? (
+        <EmptyState
+          scene="keys"
+          title="No auth keys yet"
+          action={
+            canWrite && (
+              <button className="btn primary" onClick={() => props.setCreateOpen(true)}>
+                <Plus size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+                Create auth key
+              </button>
+            )
+          }
+        >
+          A key lets a new machine join {network.name}.
+        </EmptyState>
+      ) : groups.length === 0 ? (
+        <Empty>No auth keys match.</Empty>
       ) : (
         <div className="table-scroll">
           <div style={{ minWidth: 640 }}>

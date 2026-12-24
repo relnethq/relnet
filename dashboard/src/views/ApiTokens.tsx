@@ -3,6 +3,7 @@ import { Check, Copy, KeySquare, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { all, ApiError, auth, req, UNAUTHORIZED, type Network, type User } from '../api'
 import { ask, notify } from '../components/dialogs'
 import { CopyButton, CountPill, Empty, Group, ListToolbar, Modal, PageHeader, RowMenu, SearchInput } from '../components/ui'
+import { EmptyState } from '../components/EmptyState'
 import { useLoad } from '../hooks'
 import { rel } from '../util'
 import type { ViewProps } from './types'
@@ -165,8 +166,21 @@ export function ApiTokens(props: ViewProps) {
         </Empty>
       ) : tokens.loading && !tokens.data ? (
         <Empty>Loading…</Empty>
+      ) : list.length === 0 ? (
+        <EmptyState
+          scene="tokens"
+          title="No API tokens yet"
+          action={
+            <button className="btn primary" onClick={() => setCreateOpen(true)}>
+              <Plus size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+              Create token
+            </button>
+          }
+        >
+          Use relnet from the CLI, your scripts or CI.
+        </EmptyState>
       ) : groups.length === 0 ? (
-        <Empty>{list.length ? 'No API tokens match.' : 'No API tokens.'}</Empty>
+        <Empty>No API tokens match.</Empty>
       ) : (
         <div className="table-scroll">
           <div style={{ minWidth: 640 }}>

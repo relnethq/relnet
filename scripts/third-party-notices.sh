@@ -10,7 +10,7 @@ cd "$(dirname "$0")/.."
 GO=${GO:-go}
 # What vite bundles: the dependencies of dashboard/package.json that the
 # panel imports, and react-dom's own.
-NPM="react react-dom scheduler lucide-react @fontsource-variable/dm-sans @fontsource-variable/jetbrains-mono uqr"
+NPM="react react-dom scheduler lucide-react @fontsource-variable/inter @fontsource-variable/jetbrains-mono uqr"
 
 tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT

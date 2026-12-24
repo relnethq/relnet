@@ -3,6 +3,7 @@ import { KeyRound, Monitor, RefreshCw, Shield, ShieldCheck, ShieldOff, Smartphon
 import { api, ApiError, type Invite, type Machine, type Network, type Role, type User } from '../api'
 import { ask, errorText, notify } from '../components/dialogs'
 import { CountPill, Empty, Group, ListToolbar, Modal, PageHeader, RowMenu, SearchInput, type MenuAction } from '../components/ui'
+import { EmptyState } from '../components/EmptyState'
 import { managedBy } from '../machineSearch'
 import type { Can } from '../permissions'
 import { dateOf, rel } from '../util'
@@ -193,8 +194,23 @@ export function Users(props: {
         <Empty>{props.error}</Empty>
       ) : props.users === undefined ? (
         <Empty>Loading…</Empty>
+      ) : props.users.length === 0 ? (
+        <EmptyState
+          scene="users"
+          title="No users yet"
+          action={
+            canWrite && (
+              <button className="btn primary" onClick={() => setAdding(true)}>
+                <UserPlus size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+                Invite user
+              </button>
+            )
+          }
+        >
+          People appear here when they accept an invitation or first sign in with SSO.
+        </EmptyState>
       ) : groups.length === 0 ? (
-        <Empty>{props.users.length ? 'No users match.' : `Nobody has an account yet. ${canWrite ? 'Invite someone, or people' : 'People'} appear here the first time they sign in with SSO.`}</Empty>
+        <Empty>No users match.</Empty>
       ) : (
         <div className="table-scroll">
           <div style={{ minWidth: 600 }}>

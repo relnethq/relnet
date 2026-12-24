@@ -3,7 +3,6 @@ import { api, ApiError, auth, UNAUTHORIZED, type Network, type Permission, type 
 import {
   Laptop,
   Monitor,
-  Plus,
   Route as RouteIcon,
   Settings as SettingsIcon,
   Shield,
@@ -323,11 +322,6 @@ function Dashboard({ who, onSignOut, onRecheck }: { who: WhoAmI; onSignOut: () =
             <Logo size={24} />
             <span>relnet</span>
           </div>
-          {network && can('access:write') && (
-            <button className="icon-btn" aria-label="New access" onClick={() => (go('access'), setCreateAccess(true))}>
-              <Plus size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
-            </button>
-          )}
         </div>
         <div className="nav-list">
           {[sections.filter((x) => PERSONAL.some((p) => p.id === x.id)), sections.filter((x) => SECTIONS.some((p) => p.id === x.id))].map(

@@ -39,7 +39,7 @@
 .dns-suffix-input .input { flex: 1; height: auto; border: 0; background: transparent; box-shadow: none; padding-right: 4px; }
 .dns-suffix-input .input:focus { box-shadow: none; }
 .dns-suffix-input .dns-suffix {
-  display: inline-flex; align-items: center; padding: 0 14px 0 2px; font: 15px var(--font); color: var(--fg-muted);
+  display: inline-flex; align-items: center; padding: 0 14px 0 2px; font: 14px var(--font); color: var(--fg-muted);
 }
 .dns-errors { margin: 0; padding-left: 16px; }
 .dns-suffix-input:has(.input[aria-invalid='true']) { border-color: var(--danger-border); }

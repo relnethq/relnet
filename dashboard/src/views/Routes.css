@@ -16,9 +16,8 @@
 .routes-warning strong { color: var(--danger-fg); font-weight: 600; }
 .routes-key-action { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .routes-key-action .cell-stack { flex: 1 1 240px; gap: 2px; }
-.routes-empty { display: flex; flex-direction: column; gap: 20px; max-width: 520px; margin: 0 auto; text-align: left; }
-.routes-empty p { margin: 0; }
-.routes-empty h3 { margin: 0; font: 600 15px/22px var(--font); color: var(--fg); }
+.routes-empty { display: flex; flex-direction: column; gap: 20px; width: min(520px, 100%); margin: 24px auto 0; text-align: left; }
+.routes-empty h3 { margin: 0; font: 600 14px/20px var(--font); color: var(--fg); }
 .routes-empty .cmd-box { margin-top: 8px; }
 
 /* Exit node dialog (ExitNode.tsx) */

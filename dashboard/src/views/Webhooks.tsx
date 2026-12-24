@@ -3,6 +3,7 @@ import { Check, Copy, History, Pencil, Play, Plus, Power, PowerOff, RefreshCw, T
 import { all, ApiError, net, req, type RelnetEvent } from '../api'
 import { ask } from '../components/dialogs'
 import { CountPill, Empty, Group, ListToolbar, Modal, PageHeader, RowMenu, SearchInput } from '../components/ui'
+import { EmptyState } from '../components/EmptyState'
 import { useLoad } from '../hooks'
 import { rel } from '../util'
 import type { ViewProps } from './types'
@@ -248,8 +249,23 @@ function WebhooksPage(props: ViewProps) {
         <Empty>{error}</Empty>
       ) : loading && !data ? (
         <Empty>Loading webhooks…</Empty>
+      ) : hooks.length === 0 ? (
+        <EmptyState
+          scene="webhooks"
+          title="No webhooks yet"
+          action={
+            canWrite && (
+              <button className="btn primary" onClick={() => setEditing('new')}>
+                <Plus size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+                Add webhook
+              </button>
+            )
+          }
+        >
+          Send the events of {network.name} to a URL of yours.
+        </EmptyState>
       ) : groups.length === 0 ? (
-        <Empty>{hooks.length ? 'No webhooks match.' : `No webhooks.${canWrite ? ` Add one to receive the events of ${network.name}.` : ''}`}</Empty>
+        <Empty>No webhooks match.</Empty>
       ) : (
         <div className="table-scroll">
           <div style={{ minWidth: 640 }}>
@@ -639,7 +655,9 @@ function Deliveries(props: {
           ) : !data ? (
             <Empty>Loading deliveries…</Empty>
           ) : data.length === 0 ? (
-            <Empty>No deliveries yet.{props.admin && ' Send a test event to try the endpoint.'}</Empty>
+            <EmptyState scene="webhooks" title="No deliveries yet">
+              {props.admin && 'Send a test event to try the endpoint.'}
+            </EmptyState>
           ) : (
             <div className="table-scroll webhooks-deliveries-list">
               <div style={{ minWidth: 760 }}>

@@ -1,18 +1,19 @@
+import { Circle, CircleCheck, Eye, EyeOff, KeyRound } from 'lucide-react'
 import { useState } from 'react'
 import { api, type MySession, type User } from '../api'
 import { ask, errorText, notify } from '../components/dialogs'
-import { Empty, PageHeader } from '../components/ui'
+import { Empty, Modal, PageHeader } from '../components/ui'
 import { useLoad } from '../hooks'
 import { dateOf, dateTimeOf, rel } from '../util'
 import { message } from './Auth'
-import { TwoFactor } from './TwoFactor'
+import { Method, TwoFactor } from './TwoFactor'
 import './Account.css'
 
-/** The signed-in person's own account: who they are, their sessions, two-factor and their password. */
+/** The signed-in person's own account: who they are, how they sign in and their sessions. */
 export function Account({ user, now, onSignOut, onChanged }: { user: User; now: number; onSignOut: () => void; onChanged: () => void }) {
   return (
     <div className="view">
-      <PageHeader title="Account" description="Your details, where you are signed in, and how you sign in." />
+      <PageHeader title="Account" description="Your details, how you sign in, and where you are signed in." />
       <div className="section-stack">
         <section className="section" aria-labelledby="acc-profile">
           <h2 id="acc-profile">Profile</h2>
@@ -31,9 +32,8 @@ export function Account({ user, now, onSignOut, onChanged }: { user: User; now: 
             <dd>{dateOf(user.created_at)}</dd>
           </dl>
         </section>
+        <SignInMethods user={user} onSignOut={onSignOut} onChanged={onChanged} />
         <Sessions now={now} />
-        <TwoFactor on={!!user.totp_enabled} onChanged={onChanged} />
-        <Password email={user.email} onSignOut={onSignOut} />
       </div>
     </div>
   )
@@ -104,17 +104,39 @@ function Sessions({ now }: { now: number }) {
   )
 }
 
-function Password({ email, onSignOut }: { email: string; onSignOut: () => void }) {
+/** How the person signs in: one row per method, each with its own dialog. */
+function SignInMethods({ user, onSignOut, onChanged }: { user: User; onSignOut: () => void; onChanged: () => void }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <section className="section" aria-labelledby="acc-signin">
+      <h2 id="acc-signin">Sign-in methods</h2>
+      <div className="methods">
+        <Method icon={KeyRound} name="Password" detail={`Sign in with ${user.email} and a password.`}>
+          <button className="btn" onClick={() => setOpen(true)}>
+            Change password
+          </button>
+        </Method>
+        <TwoFactor on={!!user.totp_enabled} onChanged={onChanged} />
+      </div>
+      <Modal open={open} onClose={() => setOpen(false)}>
+        {open && <ChangePassword email={user.email} onClose={() => setOpen(false)} onSignOut={onSignOut} />}
+      </Modal>
+    </section>
+  )
+}
+
+const MIN_PASSWORD = 10
+
+function ChangePassword({ email, onClose, onSignOut }: { email: string; onClose: () => void; onSignOut: () => void }) {
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
-  const [repeat, setRepeat] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
+  const long = next.length >= MIN_PASSWORD
+  const Mark = long ? CircleCheck : Circle
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
-    if (next !== repeat) return setError('The new passwords are not the same.')
-    if (!(await ask({ title: 'Change your password?', body: 'You will be signed out everywhere, here too, and sign in with the new one.', action: 'Change password' }))) return
     setBusy(true)
     setError(undefined)
     try {
@@ -126,30 +148,68 @@ function Password({ email, onSignOut }: { email: string; onSignOut: () => void }
       setBusy(false)
     }
   }
-  const field = (id: string, label: string, value: string, set: (v: string) => void, autoComplete: string, hint?: string) => (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      <input id={id} className="input" type="password" autoComplete={autoComplete} required minLength={autoComplete === 'new-password' ? 10 : undefined} maxLength={256} value={value} onChange={(e) => set(e.target.value)} />
-      {hint && <span className="hint">{hint}</span>}
-    </div>
-  )
 
   return (
-    <section className="section" aria-labelledby="acc-password">
-      <h2 id="acc-password">Password</h2>
-      <form className="account-form" onSubmit={submit}>
-        {/* For password managers: which account this is. */}
-        <input type="email" autoComplete="username" value={email} readOnly hidden />
-        {field('acc-current', 'Current password', current, setCurrent, 'current-password')}
-        {field('acc-new', 'New password', next, setNext, 'new-password', 'At least 10 characters.')}
-        {field('acc-repeat', 'Repeat the new password', repeat, setRepeat, 'new-password')}
-        {error && <span className="error" role="alert">{error}</span>}
-        <div>
-          <button className="btn primary" disabled={busy || !current || !next || !repeat}>
-            {busy ? 'Changing…' : 'Change password'}
-          </button>
-        </div>
-      </form>
-    </section>
+    <form onSubmit={submit} className="add-machine">
+      <h2>Change password</h2>
+      <p className="lead">You will be signed out everywhere, here too, and sign in with the new one.</p>
+      {/* For password managers: which account this is. */}
+      <input type="email" autoComplete="username" value={email} readOnly hidden />
+      <div className="field">
+        <label htmlFor="acc-current">Current password</label>
+        <PasswordInput id="acc-current" autoComplete="current-password" autoFocus value={current} onChange={setCurrent} />
+      </div>
+      <div className="field">
+        <label htmlFor="acc-new">New password</label>
+        <PasswordInput id="acc-new" autoComplete="new-password" describedBy="acc-rule" value={next} onChange={setNext} />
+        <span id="acc-rule" className={`hint password-rule${long ? ' met' : ''}`}>
+          <Mark size={14} strokeWidth={1.75} aria-hidden="true" />
+          At least {MIN_PASSWORD} characters
+        </span>
+      </div>
+      {error && <span className="error" role="alert">{error}</span>}
+      <div className="dialog-actions">
+        <button type="button" className="btn" onClick={onClose}>
+          Cancel
+        </button>
+        <button className="btn primary" disabled={busy || !current || !long}>
+          {busy ? 'Changing…' : 'Change password'}
+        </button>
+      </div>
+    </form>
+  )
+}
+
+/** A password with a button to see it: what lets the form ask for the new one only once. */
+function PasswordInput(props: {
+  id: string
+  autoComplete: 'current-password' | 'new-password'
+  autoFocus?: boolean
+  describedBy?: string
+  value: string
+  onChange: (v: string) => void
+}) {
+  const [shown, setShown] = useState(false)
+  const Icon = shown ? EyeOff : Eye
+  return (
+    <div className="password-input">
+      <input
+        id={props.id}
+        className="input"
+        type={shown ? 'text' : 'password'}
+        autoComplete={props.autoComplete}
+        autoCapitalize="none"
+        spellCheck={false}
+        autoFocus={props.autoFocus}
+        aria-describedby={props.describedBy}
+        required
+        maxLength={256}
+        value={props.value}
+        onChange={(e) => props.onChange(e.target.value)}
+      />
+      <button type="button" className="icon-btn" aria-label={shown ? 'Hide password' : 'Show password'} aria-controls={props.id} onClick={() => setShown(!shown)}>
+        <Icon size={16} strokeWidth={1.75} aria-hidden="true" />
+      </button>
+    </div>
   )
 }

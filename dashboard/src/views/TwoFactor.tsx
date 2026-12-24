@@ -1,11 +1,12 @@
-import { useMemo, useState } from 'react'
+import { ShieldCheck, type LucideIcon } from 'lucide-react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { encode } from 'uqr'
 import { api } from '../api'
 import { Modal } from '../components/ui'
 import { CommandBox } from './AddMachine'
 import { message } from './Auth'
 
-/** Two-factor sign-in of the signed-in person: a section of Account, and its dialogs. */
+/** Two-factor sign-in of the signed-in person: a row of Account's sign-in methods, and its dialogs. */
 export function TwoFactor({ on, onChanged }: { on: boolean; onChanged: () => void }) {
   // What the dialog does is fixed when it opens: `on` changes under it.
   const [dialog, setDialog] = useState<'on' | 'off'>()
@@ -14,21 +15,37 @@ export function TwoFactor({ on, onChanged }: { on: boolean; onChanged: () => voi
     onChanged()
   }
   return (
-    <section className="section" aria-labelledby="acc-totp">
-      <div className="account-head">
-        <h2 id="acc-totp">Two-factor authentication</h2>
+    <>
+      <Method
+        icon={ShieldCheck}
+        name="Two-factor authentication"
+        detail={on ? 'On. Signing in asks for a code from your authenticator app.' : 'Off. Ask for a code from your phone when you sign in.'}
+      >
         <button className="btn" onClick={() => setDialog(on ? 'off' : 'on')}>
           {on ? 'Turn off' : 'Set up'}
         </button>
-      </div>
-      <span className="muted">
-        {on ? 'On. Signing in asks for a code from your authenticator app.' : 'Off. Ask for a code from your phone when you sign in.'}
-      </span>
+      </Method>
       <Modal open={!!dialog} onClose={close}>
         {dialog === 'on' && <EnableTotp onClose={close} />}
         {dialog === 'off' && <DisableTotp onClose={close} />}
       </Modal>
-    </section>
+    </>
+  )
+}
+
+/** A row of Account's sign-in methods: icon, name, state and its button. */
+export function Method({ icon: Icon, name, detail, children }: { icon: LucideIcon; name: string; detail: string; children: ReactNode }) {
+  return (
+    <div className="method" role="group" aria-label={name}>
+      <span className="avatar method-icon">
+        <Icon size={16} strokeWidth={1.75} aria-hidden="true" />
+      </span>
+      <span className="cell-stack">
+        <span className="cell-name">{name}</span>
+        <span className="cell-sub">{detail}</span>
+      </span>
+      {children}
+    </div>
   )
 }
 

@@ -1,6 +1,7 @@
 import type { Network, RelnetEvent } from '../api'
 import { useState } from 'react'
 import { CountPill, Empty, ListToolbar, PageHeader, SearchInput } from '../components/ui'
+import { EmptyState } from '../components/EmptyState'
 import { rel } from '../util'
 import { Select } from '../components/Select'
 
@@ -250,8 +251,12 @@ export function Activity({ network, events, live, now }: { network: Network; eve
       </ListToolbar>
       <CountPill n={shown.length} one="event" many="events" />
 
-      {shown.length === 0 ? (
-        <Empty>{events.length ? 'No events match.' : live ? 'No events yet.' : 'Loading…'}</Empty>
+      {events.length === 0 && live ? (
+        <EmptyState scene="activity" title="No events yet">
+          Every change in {network.name} shows up here as it happens.
+        </EmptyState>
+      ) : shown.length === 0 ? (
+        <Empty>{events.length ? 'No events match.' : 'Loading…'}</Empty>
       ) : (
         <div className="event-list">
           {shown.map((e) => (

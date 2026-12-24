@@ -3,6 +3,7 @@ import { api, installCommand, type Access, type AccessCheckResult, type Machine,
 import { Ban, Bot, Pencil, Plus, Server, ShieldQuestion, Tag, User, type LucideIcon } from 'lucide-react'
 import { ask, errorText, notify } from '../components/dialogs'
 import { Arrow, CopyButton, CountPill, Empty, Group, ListStatus, ListToolbar, Modal, PageHeader, RowMenu, SearchInput, type ListLoad } from '../components/ui'
+import { EmptyState } from '../components/EmptyState'
 import { useCan } from '../permissions'
 import { left, parsePorts, remaining } from '../util'
 import { DurationInput, ONE_HOUR, ttlOf } from '../components/Duration'
@@ -128,8 +129,23 @@ export function AccessView(props: {
       <Checker open={checking} onClose={() => setChecking(false)} network={network} from={fromOptions} to={toOptions} />
 
       <ListStatus load={props.load} what="access grants" />
-      {props.load?.pending ? null : groups.length === 0 ? (
-        <Empty>{access.length ? 'No access matches.' : `No temporary access.${canWrite ? ' Add one to open a connection for a limited time.' : ''}`}</Empty>
+      {props.load?.pending ? null : access.length === 0 ? (
+        <EmptyState
+          scene="access"
+          title="No temporary access yet"
+          action={
+            canWrite && (
+              <button className="btn primary" onClick={() => props.setCreateOpen(true)}>
+                <Plus size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+                New access
+              </button>
+            )
+          }
+        >
+          Open a connection for a limited time. It closes on its own.
+        </EmptyState>
+      ) : groups.length === 0 ? (
+        <Empty>No access matches.</Empty>
       ) : (
         <div className="table-scroll">
           <div style={{ minWidth: 640 }}>

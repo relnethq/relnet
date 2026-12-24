@@ -3,6 +3,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { api, installCommand } from '../api'
 import { ask, errorText, notify } from '../components/dialogs'
 import { CountPill, Empty, ListToolbar, Modal, PageHeader, RowMenu } from '../components/ui'
+import { EmptyState } from '../components/EmptyState'
 import { Select } from '../components/Select'
 import { useLoad } from '../hooks'
 import { isOnline, rel } from '../util'
@@ -54,7 +55,20 @@ export function MyMachines({ tick, now }: { tick: number; now: number }) {
       ) : !machines.data ? (
         <Empty>Loading…</Empty>
       ) : machines.data.length === 0 ? (
-        <Empty>{nets.length ? 'No machines yet. Add one to reach the network from it.' : 'No machines yet.'}</Empty>
+        <EmptyState
+          scene="machines"
+          title="No machines yet"
+          action={
+            nets.length > 0 && (
+              <button className="btn primary" onClick={() => setAdding(true)}>
+                <Plus size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+                Add machine
+              </button>
+            )
+          }
+        >
+          {nets.length > 0 && 'Add one to reach the network from it.'}
+        </EmptyState>
       ) : (
         <div className="table-scroll">
           <div style={{ minWidth: 640 }}>
@@ -103,7 +117,9 @@ export function MyAccess({ tick, now }: { tick: number; now: number }) {
       ) : !access.data ? (
         <Empty>Loading…</Empty>
       ) : access.data.length === 0 ? (
-        <Empty>No access grants name you yet.</Empty>
+        <EmptyState scene="access" title="No access yet">
+          Temporary access that someone gives you shows up here.
+        </EmptyState>
       ) : (
         <>
           <CountPill n={access.data.length} one="grant" many="grants" />

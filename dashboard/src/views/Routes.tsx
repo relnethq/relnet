@@ -4,6 +4,7 @@ import { all, ApiError, net, req, type Machine, type Route } from '../api'
 import { useLoad } from '../hooks'
 import { ask } from '../components/dialogs'
 import { CountPill, Empty, Group, ListToolbar, PageHeader, RowMenu, SearchInput } from '../components/ui'
+import { EmptyState } from '../components/EmptyState'
 import { useCan } from '../permissions'
 import { rel } from '../util'
 import type { ViewProps } from './types'
@@ -232,9 +233,9 @@ export function Routes(props: ViewProps) {
       ) : !load.data ? (
         <Empty>Loading…</Empty>
       ) : routes.length === 0 ? (
-        <Empty>
+        <EmptyState title="No routes yet">
+          <p>Run one of these on a Linux machine of {network.name}, then approve the route here.</p>
           <div className="routes-empty">
-            <p>No machine in {network.name} offers routes. To offer one, run a command on a Linux machine of the network, then approve it here.</p>
             <div>
               <h3>Exit node</h3>
               <span className="small muted">Others can send their Internet traffic through it.</span>
@@ -246,7 +247,7 @@ export function Routes(props: ViewProps) {
               <CommandBox text="sudo relnet set -advertise-routes 10.0.0.0/24" disabled={false} />
             </div>
           </div>
-        </Empty>
+        </EmptyState>
       ) : groups.length === 0 ? (
         <Empty>No routes match.</Empty>
       ) : (

@@ -3,6 +3,7 @@ import { ExternalLink, Plus, Search, Trash2 } from 'lucide-react'
 import { api, type Machine, type Network } from '../api'
 import { ask, errorText, notify } from '../components/dialogs'
 import { CountPill, Empty, Group, ListStatus, ListToolbar, PageHeader, RowMenu, type ListLoad } from '../components/ui'
+import { EmptyState } from '../components/EmptyState'
 import { isOnline, machineKind, osInfo, rel, type MachineKind } from '../util'
 import { isExitPrefix } from './ExitNode'
 import { Autocomplete, Select } from '../components/Select'
@@ -102,12 +103,18 @@ export function Machines(props: {
 
         <ListStatus load={props.load} what="machines" />
         {props.load?.pending ? null : machines.length === 0 ? (
-          <Empty>
-            No machines in {network.name} yet.{' '}
-            <button className="btn" onClick={props.onAdd} style={{ marginLeft: 8 }}>
-              Add machine
-            </button>
-          </Empty>
+          <EmptyState
+            scene="machines"
+            title="No machines yet"
+            action={
+              <button className="btn primary" onClick={props.onAdd}>
+                <Plus size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+                Add machine
+              </button>
+            }
+          >
+            Add the first one to start {network.name}.
+          </EmptyState>
         ) : (
           <div className="table-scroll">
             <div style={{ minWidth: 640 }}>
