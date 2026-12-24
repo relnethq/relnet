@@ -1,0 +1,147 @@
+/* Policy page (ACL editor). Every class is prefixed policy-. */
+.policy-layout {
+  display: flex; flex-wrap: wrap; gap: 32px; padding: 0 0 32px; align-items: flex-start;
+}
+.policy-main { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+.policy-side { flex: 1 1 280px; max-width: 360px; min-width: 0; display: flex; flex-direction: column; gap: 40px; }
+
+.policy-side .section > p.small { font-size: 12px; line-height: 1.5; }
+
+.policy-muted { color: var(--muted); }
+.policy-amber { color: var(--warning-fg); }
+
+.policy-banner {
+  display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap;
+  margin: 0 0 12px; padding: 10px 14px; border-radius: 8px;
+  background: var(--warning-soft); color: var(--warning-fg); font-size: 12px; line-height: 1.5;
+}
+.policy-banner > svg { flex: none; margin-top: 2px; }
+.policy-banner > span { flex: 1 1 300px; }
+.policy-banner strong { color: var(--warning-fg); font-weight: 600; }
+.policy-main > .policy-banner { margin: 0; }
+.policy-banner.danger { background: var(--danger-soft); color: var(--danger-fg); }
+.policy-banner.danger strong { color: var(--danger-fg); }
+.policy-banner .policy-banner-actions { flex: none; display: flex; gap: 8px; }
+
+.policy-start p { margin: 0; line-height: 1.5; }
+.policy-start .kv { grid-template-columns: 90px 1fr; }
+.policy-start .kv dt { font-family: var(--font-code); color: var(--text-soft); }
+
+/* Editor: line numbers + textarea, same 20px line height. */
+.policy-editor {
+  display: flex; height: clamp(360px, 62vh, 780px); border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface-sunken); overflow: hidden;
+}
+.policy-editor:focus-within { border-color: var(--border-strong); }
+.policy-editor.readonly { background: var(--fill-muted); }
+.policy-gutter {
+  flex: none; min-width: 44px; padding: 10px 8px 26px 0; overflow: hidden; text-align: right;
+  font: 12px/20px var(--font-code); color: var(--border-strong); user-select: none;
+  border-right: 1px solid var(--border); background: var(--surface-sunken);
+}
+.policy-editor.readonly .policy-gutter { background: var(--fill-muted); }
+.policy-gutter > div { padding-left: 10px; }
+.policy-gutter > .bad { color: var(--danger-solid); background: var(--danger-soft); }
+.policy-text {
+  flex: 1; min-width: 0; resize: none; border: 0; outline: none; margin: 0; padding: 10px 12px;
+  background: transparent; color: var(--text); tab-size: 2;
+  font: 12.5px/20px var(--font-code); white-space: pre; overflow: auto;
+}
+.policy-editor.readonly .policy-text { color: var(--text-soft); }
+.policy-hint { margin: -4px 0 0; font-size: 12px; color: var(--muted); }
+
+/* Edit file / Preview changes */
+.policy-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); }
+.policy-tab {
+  all: unset; box-sizing: border-box; position: relative; display: inline-flex; align-items: center; gap: 8px;
+  height: 38px; padding: 0 12px; cursor: pointer; font-size: 14px; font-weight: 500; color: var(--fg-muted);
+}
+.policy-tab:hover, .policy-tab.on { color: var(--fg); }
+.policy-tab.on::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--fg); }
+.policy-tab:focus-visible { box-shadow: inset 0 0 0 2px var(--ring); border-radius: var(--radius-sm); }
+.policy-tab-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--warning-fg); }
+
+/* Side-by-side diff */
+.pdiff {
+  display: flex; flex-direction: column; height: clamp(360px, 62vh, 780px);
+  border: 1px solid var(--border); border-radius: 8px; background: var(--surface-sunken); overflow: hidden;
+}
+.pdiff-head {
+  display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--border);
+  font-size: 13px; font-weight: 500; color: var(--fg-muted);
+}
+.pdiff-head > span { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
+.pdiff-head > span + span { border-left: 1px solid var(--border); }
+.pdiff-stat { margin-left: auto; font: 12px var(--font-code); }
+.pdiff-plus { color: var(--success-fg); }
+.pdiff-minus { color: var(--danger-fg); }
+.pdiff-body { flex: 1; overflow: auto; padding: 6px 0; font: 12.5px/20px var(--font-code); }
+.pdiff-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px minmax(0, 1fr); }
+.pdiff-num { padding-right: 8px; text-align: right; color: var(--border-strong); user-select: none; font-size: 12px; }
+.pdiff-num:nth-child(3) { border-left: 1px solid var(--border); }
+.pdiff-code { padding: 0 12px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
+.pdiff-code.del { background: var(--danger-soft); }
+.pdiff-code.add { background: var(--success-soft); }
+.pdiff-code.blank { background: var(--fill-muted); }
+.pdiff-row:has(.del) > .pdiff-num:first-child { background: var(--danger-soft); color: var(--danger-fg); }
+.pdiff-row:has(.add) > .pdiff-num:nth-child(3) { background: var(--success-soft); color: var(--success-fg); }
+.pdiff-fold {
+  all: unset; box-sizing: border-box; display: block; width: 100%; padding: 4px 12px; cursor: pointer; text-align: center;
+  font: 12px/18px var(--font-sans, inherit); color: var(--fg-muted); background: var(--fill-muted);
+  border-block: 1px solid var(--border);
+}
+.pdiff-fold:hover { color: var(--fg); }
+.pdiff-none { padding: 48px 16px; text-align: center; color: var(--fg-muted); font-family: inherit; }
+
+/* Result of validate / save / rollback */
+.policy-result-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.policy-result-head .verdict { flex: 1; min-width: 0; }
+.policy-close { flex: none; }
+.policy-block { display: flex; flex-direction: column; gap: 4px; }
+.policy-problem {
+  all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 6px 8px; border-radius: 6px; cursor: pointer; font-size: 12px;
+}
+.policy-problem:hover { background: var(--fill-selected); }
+.policy-problem:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.policy-problem code, .policy-help code {
+  font: 12px var(--font-code); color: var(--text-strong);
+}
+.policy-pair { display: flex; align-items: center; gap: 8px; padding: 3px 8px; font-size: 12px; }
+.policy-sign { width: 12px; font-weight: 600; text-align: center; }
+.policy-pair.add .policy-sign { color: var(--success-fg); }
+.policy-pair.del .policy-sign { color: var(--red); }
+.policy-warning { display: flex; gap: 8px; align-items: flex-start; margin: 0; font-size: 12px; color: var(--warning-fg); }
+.policy-warning > svg { flex: none; margin-top: 1px; }
+
+/* History */
+.policy-history { display: flex; flex-direction: column; gap: 2px; max-height: 320px; overflow-y: auto; margin: 0 -8px; }
+.policy-version { display: flex; align-items: center; gap: 4px; padding-right: 4px; border-radius: 6px; }
+.policy-version:hover { background: var(--fill-selected); }
+.policy-version.on { background: var(--selected); }
+.policy-version-main {
+  all: unset; box-sizing: border-box; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px;
+  padding: 6px 8px; cursor: pointer;
+}
+.policy-version-main:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; border-radius: 6px; }
+.policy-version-head { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-strong); }
+
+/* Help */
+.policy-help { margin: 0; display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
+.policy-help > div { display: flex; flex-direction: column; gap: 2px; }
+.policy-help dd { margin: 0; color: var(--muted); line-height: 1.4; }
+.policy-chips { display: flex; flex-direction: column; gap: 6px; }
+.policy-chip {
+  all: unset; box-sizing: border-box; font: 11px var(--font-code);
+  padding: 2px 6px; border-radius: 4px; background: var(--fill-selected); color: var(--fg-muted); cursor: pointer;
+}
+.policy-chip:hover:not(:disabled) { background: var(--border-strong); color: var(--text-strong); }
+.policy-chip:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.policy-chip:disabled { opacity: 0.5; cursor: default; }
+.policy-version-sub { display: flex; gap: 6px; font-size: 11px; color: var(--muted); min-width: 0; }
+.policy-version-sub > span:first-child { overflow-wrap: anywhere; min-width: 0; }
+.policy-version-sub > span:last-child { flex: none; }
+.policy-version-sub > span:last-child::before { content: '·'; margin-right: 6px; }
+.policy-version-select { max-width: 100%; min-width: 0; }
+.policy-more { align-self: flex-start; margin-top: 4px; }
+.policy-pair > span:nth-child(2) { min-width: 0; overflow-wrap: anywhere; }

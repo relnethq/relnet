@@ -1,0 +1,51 @@
+{{/* Sign-in pages of relnet's control server (stream S). Static HTML, no
+JavaScript, no external resources: the CSP is default-src 'none';
+form-action 'self'; frame-ancestors 'none'. */}}
+
+{{define "head"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>relnet — {{.}}</title>
+</head>
+<body>
+<h1>{{.}}</h1>
+{{end}}
+
+{{define "message"}}{{template "head" .Title}}
+<p>{{.Message}}</p>
+</body>
+</html>
+{{end}}
+
+{{define "confirm"}}{{template "head" "Confirm this machine"}}
+{{if .Reauth}}
+<p>You are signing <strong>{{.Name}}</strong> in again to network <strong>{{.Network}}</strong> as <strong>{{.User}}</strong>.</p>
+{{else}}
+<p>A machine asks to join network <strong>{{.Network}}</strong> as yours (<strong>{{.User}}</strong>).</p>
+{{end}}
+<table>
+{{if not .Reauth}}<tr><th>Name</th><td>{{if .Name}}{{.Name}}{{else}}(chosen by the server){{end}}</td></tr>
+<tr><th>Hostname</th><td>{{if .Hostname}}{{.Hostname}}{{else}}(not given){{end}}</td></tr>
+<tr><th>Tags</th><td>{{if .Tags}}{{range $i, $t := .Tags}}{{if $i}}, {{end}}tag:{{$t}}{{end}}{{else}}none{{end}}</td></tr>
+{{end}}<tr><th>Requested from</th><td>{{if .RequesterIP}}{{.RequesterIP}}{{else}}unknown{{end}}</td></tr>
+<tr><th>Code</th><td><strong><code>{{.Code}}</code></strong></td></tr>
+</table>
+<p><strong>Only confirm if your terminal shows the code <code>{{.Code}}</code> and you started this yourself.</strong>
+If someone sent you this link, refuse: their machine would join with your permissions.</p>
+{{if .IPDiffers}}<p><strong>Warning:</strong> this browser ({{.BrowserIP}}) is not where the request came from ({{.RequesterIP}}).
+That is normal if the machine is elsewhere (a server, a VM); otherwise refuse.</p>
+{{end}}
+<form method="post" action="{{.Action}}/approve">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<button type="submit">Confirm</button>
+</form>
+<form method="post" action="{{.Action}}/deny">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<button type="submit">Refuse</button>
+</form>
+</body>
+</html>
+{{end}}

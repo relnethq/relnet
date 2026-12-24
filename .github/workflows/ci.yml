@@ -1,0 +1,110 @@
+name: ci
+
+# What every pull request must pass. The long suites (netns labs, demos,
+# e2e under -race) are in heavy.yml, which is started by hand.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A new push to a pull request replaces the run of the previous one. On main
+# every commit keeps its own: release.yml asks for it.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: vet + test -race (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # macOS only once the repository is public: in a private one its
+        # minutes are billed at a much higher rate.
+        os: ${{ fromJSON(github.event.repository.private && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    # A hung test run must not hold the runner for 6 h: go test -timeout
+    # does not fire once the race detector livelocks (see e2e-race).
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: test -z "$(gofmt -l . | tee /dev/stderr)"
+      - name: vet
+        run: go vet ./...
+      # internal/e2e is left out of -race here: with its many gVisor
+      # netstacks the race detector livelocks (tsan DoReset/SlotLock under
+      # gVisor's sleepers) and not even -timeout fires. The whole e2e
+      # package runs below without -race, and e2e-race (plus m5/m6) runs
+      # it under -race one bounded subset at a time.
+      - name: test -race (everything but internal/e2e)
+        run: go list ./... | grep -v '/internal/e2e$' | xargs go test -race -timeout 30m
+      - name: e2e, whole package without -race (rootless)
+        run: go test -timeout 40m ./internal/e2e
+      - name: cross build
+        run: |
+          GOOS=linux GOARCH=amd64 go build ./...
+          GOOS=linux GOARCH=arm64 go build ./...
+          GOOS=darwin GOARCH=arm64 go build ./...
+      - name: gVisor stays out of the binary
+        run: |
+          go build -o bin/relnet ./cmd/relnet
+          ! go version -m bin/relnet | grep -q gvisor
+      - name: shellcheck (every tracked .sh, the embedded installer and launcher too)
+        if: runner.os == 'Linux'
+        run: git ls-files -z '*.sh' | xargs -0 shellcheck
+
+  dashboard:
+    name: panel (tsc + vite build, embedded in the binary)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - name: npm ci
+        working-directory: dashboard
+        run: npm ci
+      - name: typecheck
+        working-directory: dashboard
+        run: npx tsc -b
+      - name: vite build (into internal/panel/dist/app)
+        working-directory: dashboard
+        run: npx vite build
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: the binary builds with the panel embedded
+        run: |
+          test -f internal/panel/dist/app/index.html
+          go build -o bin/relnet ./cmd/relnet
+      - name: THIRD_PARTY_NOTICES is up to date
+        run: scripts/third-party-notices.sh --check
+
+  postgres:
+    name: control and CLI on PostgreSQL
+    runs-on: ubuntu-latest
+    # The rest on PostgreSQL (HA, relay mesh, -race) is in heavy.yml.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: go test (PostgreSQL 17 in Docker)
+        run: scripts/pg-test.sh go test -timeout 25m ./internal/control ./cmd/relnet

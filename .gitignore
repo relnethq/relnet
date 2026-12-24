@@ -1,0 +1,15 @@
+bin/
+*.db
+*.db-shm
+*.db-wal
+.claude/
+.dev/
+/relnet
+
+# Internal working documents: kept on disk, never published.
+/docs/PLAN-*.md
+/docs/AUDIT-BETA.md
+/docs/audit/
+/docs/spikes-m8/
+/docs/brand/canvas/
+/docs/README-viejo.es.md

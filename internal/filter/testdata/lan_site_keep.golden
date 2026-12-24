@@ -1,0 +1,39 @@
+table inet relnet_lan_relnet0
+delete table inet relnet_lan_relnet0
+table inet relnet_lan_relnet0 {
+	set lan_port {
+		type ipv4_addr . ipv4_addr . inet_service
+		flags interval,timeout
+		elements = { 10.1.0.0/16 . 10.2.0.0/25 . 443, 10.1.0.0/24 . 10.2.0.128/25 . 443, 10.1.0.8/32 . 100.64.0.3 . 514 timeout 60s }
+	}
+	set lan_all {
+		type ipv4_addr . ipv4_addr
+		flags interval,timeout
+		elements = { 10.1.0.0/24 . 100.64.0.9 }
+	}
+	set lan_src {
+		type ipv4_addr
+		flags interval
+		elements = { 10.1.0.0/16 }
+	}
+	set lan_keep {
+		type ipv4_addr . ipv4_addr
+		flags interval
+		elements = { 10.1.0.0/24 . 10.2.0.0/24, 10.1.0.8/32 . 100.64.0.3 }
+	}
+	chain forward {
+		type filter hook forward priority filter; policy accept;
+		oifname != "relnet0" accept
+		iifname "relnet0" accept
+		ct direction reply accept
+		ct state related accept
+		meta l4proto { tcp, udp } ip saddr . ip daddr . th dport @lan_port accept
+		meta l4proto { tcp, udp } ip saddr . ip daddr @lan_all accept
+		drop
+	}
+	chain postrouting {
+		type nat hook postrouting priority srcnat; policy accept;
+		oifname "relnet0" ip saddr . ip daddr @lan_keep accept
+		oifname "relnet0" ip saddr @lan_src masquerade
+	}
+}

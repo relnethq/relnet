@@ -1,0 +1,20 @@
+//go:build unix
+
+package policy
+
+import (
+	"syscall"
+	"time"
+)
+
+// cpuTime is the process's user+system CPU time (GC included).
+func cpuTime() time.Duration {
+	var ru syscall.Rusage
+	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &ru); err != nil {
+		return 0
+	}
+	return time.Duration(ru.Utime.Nano() + ru.Stime.Nano())
+}
+
+// CPUTime is cpuTime for the external tests (SP10).
+var CPUTime = cpuTime

@@ -1,0 +1,378 @@
+name: heavy
+
+# The suites that take from half an hour to two hours, or need root. Only by
+# hand: before a release (release.yml asks for it) and for changes to the
+# network, the protocol or the control server. The panel does not need it.
+#   gh workflow run heavy.yml --ref BRANCH
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e-race:
+    name: e2e -race (${{ matrix.set }})
+    runs-on: ubuntu-latest
+    # internal/e2e under -race only in bounded subsets (-run) and with few
+    # tests at once (-parallel 2): the whole package livelocks the race
+    # detector. -timeout does not fire in that state, so timeout-minutes is
+    # the real guard. M5 and M6 run under -race in the m5 and m6 jobs.
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - set: M2-M3
+            run: '^Test(Demo|HarnessSelfCheck|NetsimMatchesLinux|E8_ForwardedTTL)$|^Test(Demo)?M[23]'
+          - set: M4
+            run: '^Test(Demo)?M4|^TestSpikeSP5'
+          - set: M7
+            run: '^Test(Demo)?M7|^TestE7_'
+          # M8 whole takes about 2.5 h of CPU under -race: in three parts.
+          - set: M8a
+            run: '^Test(Demo)?M8a'
+          - set: M8b
+            run: '^Test(Demo)?M8b'
+          - set: M8 harness
+            run: '^TestM8(Compat|Harness)'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: go test -race -run (subset)
+        env:
+          RUN: ${{ matrix.run }}
+        run: go test -race -timeout 30m -parallel 2 -count=1 -run "$RUN" ./internal/e2e
+
+  privileged:
+    name: Linux root (tags privileged + netns e2e)
+    runs-on: ubuntu-latest
+    # Not blocking yet: there is no CI history that shows it is stable. Drop
+    # continue-on-error after 10 green runs in a row: it is the only job that
+    # runs the agent as root against the real kernel (nftables, routes,
+    # resolvers), so read its log on every change until then.
+    continue-on-error: true
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iputils-ping netcat-openbsd jq nftables wireguard-tools
+          sudo modprobe wireguard || echo "no wireguard module: the kernel backend will be skipped"
+      - name: build
+        run: go build -o bin/relnet ./cmd/relnet
+      - name: go test -tags privileged (root)
+        run: sudo -E env "PATH=$PATH" go test -tags privileged ./...
+      - name: netns e2e (userspace + kernel)
+        run: sudo -E env "PATH=$PATH" scripts/netns-e2e.sh
+
+  nat-lab:
+    name: Linux root NAT lab (M3)
+    runs-on: ubuntu-latest
+    # Not blocking: it depends on iptables NAT and conntrack inside network
+    # namespaces of a shared runner, whose kernel and modules change with
+    # the runner image, so a red run here does not by itself mean relnet
+    # broke. The gate is a green `scripts/dev-linux.sh nat`; the NAT logic
+    # itself is covered rootless by the M3 e2e tests (netsim) in test.
+    continue-on-error: true
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables conntrack iputils-ping netcat-openbsd jq curl wireguard-tools
+          sudo modprobe wireguard || echo "no wireguard module: the kernel backend check will be skipped"
+      - name: build
+        run: |
+          go build -o bin/relnet ./cmd/relnet
+          go build -o bin/stunprobe ./scripts/stunprobe
+      - name: lab plumbing (no relnet)
+        run: sudo -E env "PATH=$PATH" scripts/nat-lab.sh selftest
+      - name: NAT lab (exit 2 = relnet without M3 yet)
+        run: sudo -E env "PATH=$PATH" scripts/nat-lab.sh run
+      - name: demo M3
+        run: sudo -E env "PATH=$PATH" scripts/demo-m3.sh
+
+  demo-m4:
+    name: Linux root demo M4 (DNS, ACL, rotation, SSO on netns)
+    runs-on: ubuntu-latest
+    # Not blocking yet, for the same reason as privileged: drop
+    # continue-on-error after 10 green runs in a row. Every M4 stream has
+    # landed, so exit 2 (a section skipped) is a failure too, as in demo-m5.
+    continue-on-error: true
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping netcat-openbsd jq curl nftables wireguard-tools
+          sudo modprobe wireguard || echo "no wireguard module: the userspace backend will be used"
+      - name: build
+        run: |
+          go build -o bin/relnet ./cmd/relnet
+          go build -o bin/oidctest ./internal/oidc/oidctest/cmd
+      - name: M4 e2e, rootless (DONE budget 45 s on a dev Mac)
+        run: go test ./internal/e2e -run M4 -count=1 -v
+      - name: demo M4
+        run: sudo -E env "PATH=$PATH" scripts/demo-m4.sh
+
+  m5:
+    name: M5 e2e rootless (${{ matrix.db }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        db: [sqlite, postgres]
+    timeout-minutes: 75
+    # PostgreSQL 17 as a service for both legs (the sqlite leg ignores it).
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: relnet
+          POSTGRES_DB: relnet
+          POSTGRES_HOST_AUTH_METHOD: trust # no password anywhere (Q22)
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U relnet -d relnet"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      RELNET_TEST_PG: ${{ matrix.db == 'postgres' && 'postgres://relnet@127.0.0.1:5432/relnet?sslmode=disable' || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: tune PostgreSQL (a schema per test, many pools at once)
+        if: matrix.db == 'postgres'
+        run: |
+          docker exec ${{ job.services.postgres.id }} psql -U relnet -d relnet -qc "ALTER SYSTEM SET max_connections = 400"
+          docker exec ${{ job.services.postgres.id }} psql -U relnet -d relnet -qc "ALTER SYSTEM SET fsync = off"
+          docker exec ${{ job.services.postgres.id }} psql -U relnet -d relnet -qc "ALTER SYSTEM SET synchronous_commit = off"
+          docker restart ${{ job.services.postgres.id }}
+          for _ in $(seq 1 60); do
+            docker exec ${{ job.services.postgres.id }} pg_isready -U relnet -d relnet && break
+            sleep 1
+          done
+      - name: M5 e2e (DONE budget 60 s; the HA scenarios run only on postgres)
+        run: go test ./internal/e2e -run M5 -count=1 -v
+      # Once and bounded, as in e2e-race: -timeout covers every -count round,
+      # and one round is already some 40 min of CPU under -race.
+      - name: M5 e2e -race
+        run: go test -race -timeout 30m -parallel 2 ./internal/e2e -run M5 -count=1
+      - name: whole suite on PostgreSQL (-race, internal/e2e apart as in test)
+        if: matrix.db == 'postgres'
+        run: go list ./... | grep -v '/internal/e2e$' | xargs go test -race -timeout 30m
+
+  demo-m5:
+    name: Linux root demo M5 (PostgreSQL, 2 controls + haproxy, routers, exit node, IdP groups)
+    runs-on: ubuntu-latest
+    # Blocking since the M5 integration: every section runs (exit 2 = a
+    # section was skipped, which is now a failure too).
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping netcat-openbsd jq curl nftables wireguard-tools \
+            postgresql haproxy socat
+          sudo systemctl stop postgresql haproxy || true # the demo runs its own, inside a namespace
+          sudo modprobe wireguard || echo "no wireguard module: the userspace backend will be used"
+      - name: build
+        run: |
+          go build -o bin/relnet ./cmd/relnet
+          go build -o bin/oidctest ./internal/oidc/oidctest/cmd
+      - name: M5 e2e, rootless
+        run: go test ./internal/e2e -run 'M5|DemoM5' -count=1 -v
+      - name: demo M5
+        run: sudo -E env "PATH=$PATH" scripts/demo-m5.sh
+
+  m6:
+    name: M6 e2e rootless (${{ matrix.db }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        db: [sqlite, postgres]
+    timeout-minutes: 120
+    # The relay mesh (M6b) and the three instances of TestDemoM6 run only on postgres.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: relnet
+          POSTGRES_DB: relnet
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U relnet -d relnet"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      RELNET_TEST_PG: ${{ matrix.db == 'postgres' && 'postgres://relnet@127.0.0.1:5432/relnet?sslmode=disable' || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: tune PostgreSQL (a schema per test, many pools at once)
+        if: matrix.db == 'postgres'
+        run: |
+          docker exec ${{ job.services.postgres.id }} psql -U relnet -d relnet -qc "ALTER SYSTEM SET max_connections = 400"
+          docker exec ${{ job.services.postgres.id }} psql -U relnet -d relnet -qc "ALTER SYSTEM SET fsync = off"
+          docker exec ${{ job.services.postgres.id }} psql -U relnet -d relnet -qc "ALTER SYSTEM SET synchronous_commit = off"
+          docker restart ${{ job.services.postgres.id }}
+          for _ in $(seq 1 60); do
+            docker exec ${{ job.services.postgres.id }} pg_isready -U relnet -d relnet && break
+            sleep 1
+          done
+      - name: build the CLI (the M6a CLI checks run it)
+        run: go build -o bin/relnet ./cmd/relnet
+      - name: M6 e2e (DONE budget 90 s)
+        run: RELNET_BIN=$PWD/bin/relnet go test ./internal/e2e -run M6 -count=1 -v
+      # Once and bounded, as in e2e-race (one round: some 60 min of CPU).
+      - name: M6 e2e -race
+        run: RELNET_BIN=$PWD/bin/relnet go test -race -timeout 30m -parallel 2 ./internal/e2e -run M6 -count=1
+      - name: M6 contract and red tests
+        run: |
+          go test ./internal/control -run 'Contract' -count=1
+          go test -tags m6red ./internal/control -run 'TestM6Red_' -count=1
+
+  demo-m6:
+    name: Linux root demo M6 (PostgreSQL, 3 controls + relay mesh, LAN → mesh, DNS, IPv6, refresh, CLI)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping netcat-openbsd jq curl nftables wireguard-tools \
+            postgresql haproxy socat dnsmasq tcpdump dnsutils
+          sudo systemctl stop postgresql haproxy dnsmasq || true # the demo runs its own, inside namespaces
+          sudo modprobe wireguard || echo "no wireguard module: the userspace backend will be used"
+      - name: build
+        run: |
+          go build -o bin/relnet ./cmd/relnet
+          go build -o bin/oidctest ./internal/oidc/oidctest/cmd
+      - name: M6 demo, rootless twin
+        run: go test ./internal/e2e -run 'TestDemoM6' -count=1 -v
+      - name: demo M6
+        run: sudo -E env "PATH=$PATH" scripts/demo-m6.sh
+
+  demo-m7:
+    name: Linux root demo M7 (inventory, managed by, site-to-site, real source IP, exit, MSS)
+    runs-on: ubuntu-latest
+    # Not blocking yet, for the same reason as privileged: drop
+    # continue-on-error after 10 green runs in a row. The compat section
+    # needs the source of tag v0.6.0, which this repository does not have:
+    # it is the only one allowed to be skipped. The rootless twin
+    # (TestDemoM7) blocks in test and e2e-race.
+    continue-on-error: true
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping netcat-openbsd jq curl nftables wireguard-tools \
+            socat python3
+          sudo modprobe wireguard || echo "no wireguard module: the userspace backend will be used"
+      - name: build
+        run: |
+          go build -o bin/relnet ./cmd/relnet
+          go build -o bin/oidctest ./internal/oidc/oidctest/cmd
+      - name: demo M7
+        run: sudo -E env "PATH=$PATH" SKIP_OK=compat scripts/demo-m7.sh
+
+  demo-m8:
+    name: Linux root demo M8 (signed self-update under systemd, rotation, IPv6 sites, 4via6)
+    runs-on: ubuntu-latest
+    # Not blocking yet, for the same reason as privileged: drop
+    # continue-on-error after 10 green runs in a row. The compat section
+    # needs the source of tag v0.7.0, which this repository does not have:
+    # it is the only one allowed to be skipped. It installs and removes a relnet systemd service, which only
+    # suits a throwaway VM such as this runner. The rootless twins
+    # (TestDemoM8a/b) block in test and e2e-race.
+    continue-on-error: true
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping netcat-openbsd jq curl nftables wireguard-tools \
+            socat python3 openssl dnsutils
+          sudo modprobe wireguard || echo "no wireguard module: the userspace backend will be used"
+      - name: demo M8 (on the runner itself)
+        run: sudo -E env "PATH=$PATH" SKIP_OK=compat scripts/demo-m8.sh run
+
+  macos-privileged:
+    name: macOS root (fwd_darwin, netcfg v6, dnscfg scutil)
+    runs-on: macos-latest
+    # Not blocking: GitHub's macOS runners are VMs whose pf, scutil and
+    # network services differ from a real Mac (no Wi-Fi, a preconfigured
+    # pf), so a red run does not by itself mean relnet broke; the Wi-Fi
+    # checks stay manual (scripts/check-router-macos.sh,
+    # spike-rebind-macos.sh).
+    continue-on-error: true
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: go test -tags privileged (sudo)
+        run: sudo -E env "PATH=$PATH" go test -tags privileged ./internal/fwd ./internal/netcfg ./internal/dnscfg -count=1 -v
+      - name: pf and forwarding as they were
+        run: |
+          sudo pfctl -s info | head -n 3
+          test "$(sysctl -n net.inet.ip.forwarding)" = 0

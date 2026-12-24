@@ -1,0 +1,86 @@
+name: release
+
+# A vX.Y.Z tag builds the release and leaves it as a DRAFT, unsigned: agents
+# and the installer refuse it like that. A maintainer rebuilds it, compares,
+# signs it offline and publishes it with scripts/publish-release.sh. The
+# signing key is never here.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref_name }}
+
+jobs:
+  # Runs the code of the repository and of npm: it can only read.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: the tag is on main, and ci and heavy passed there
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          commit=$(git rev-parse HEAD)
+          git merge-base --is-ancestor "$commit" origin/main || { echo "::error::$GITHUB_REF_NAME is not on main"; exit 1; }
+          n=$(gh run list -R "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$commit" --status success --json databaseId --jq length)
+          [ "$n" -gt 0 ] || { echo "::error::ci.yml has no green run on $commit: wait for it, then run this job again"; exit 1; }
+          # heavy: on this commit, or on an earlier one if only the panel
+          # and the docs have changed since.
+          runs=$(gh run list -R "$GITHUB_REPOSITORY" --workflow heavy.yml --status success --limit 100 --json headSha --jq '.[].headSha')
+          for c in $runs; do
+            git merge-base --is-ancestor "$c" "$commit" 2>/dev/null || continue
+            git diff --quiet "$c" "$commit" -- . ':!dashboard' ':!docs' ':!*.md' || continue
+            echo "heavy.yml passed on $c"
+            exit 0
+          done
+          echo "::error::heavy.yml has no green run that covers $commit: gh workflow run heavy.yml --ref main, then run this job again"
+          exit 1
+      # No caches: another workflow could have written them.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: build
+        run: scripts/build-release.sh -o bin/release/out "$GITHUB_REF_NAME"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: bin/release/out
+          if-no-files-found: error
+          retention-days: 7
+
+  # Can write, and so runs nothing of ours: no checkout.
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: out
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: out/*
+      - name: draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes --title "$GITHUB_REF_NAME" out/*

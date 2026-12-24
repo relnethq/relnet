@@ -1,0 +1,1 @@
+../internal/installer/install.sh

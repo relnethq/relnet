@@ -1,0 +1,36 @@
+/* Roles page: the permissions grid of the editor, and the notes about roles
+   (also used in Users). Classes prefixed role-. */
+dialog:has(.role-form) { width: min(800px, calc(100vw - 32px)); }
+.role-form { display: flex; flex-direction: column; gap: 14px; }
+.role-fields { display: grid; grid-template-columns: 1fr 2fr; gap: 12px; }
+.role-grid { border-top: 1px solid var(--border); }
+.role-area {
+  display: grid; grid-template-columns: 128px minmax(0, 1fr) 262px; gap: 2px 12px; align-items: center;
+  min-height: 35px; padding: 3px 0; border-bottom: 1px solid var(--border);
+}
+.role-area-name { font-weight: 600; }
+.role-area-text { font-size: 13px; line-height: 17px; color: var(--fg-muted); }
+.role-implies { display: block; color: var(--warning-fg); }
+.role-levels { display: grid; grid-template-columns: repeat(3, 1fr); padding: 2px; border-radius: var(--radius-sm); background: var(--fill-muted); box-shadow: inset 0 0 0 1px var(--border); }
+.role-levels label { position: relative; cursor: pointer; }
+.role-levels input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.role-levels span {
+  display: block; padding: 3px 0; border-radius: 8px; text-align: center; white-space: nowrap;
+  font-size: 13px; line-height: 18px; font-weight: 500; color: var(--fg-muted);
+}
+.role-levels label:hover span { color: var(--fg); }
+.role-levels input:checked + span { background: color-mix(in srgb, var(--surface-raised), #fff 14%); color: var(--fg); box-shadow: 0 1px 2px #0000001f, inset 0 0 0 1px var(--border); }
+.role-levels input:focus-visible + span { box-shadow: 0 0 0 1px var(--ring), 0 0 0 4px var(--ring-halo); }
+.role-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.role-foot .dialog-actions { flex: none; padding: 0; }
+.role-warning {
+  padding: 10px 14px; border-radius: var(--radius-sm); background: var(--warning-soft); color: var(--warning-fg);
+  font-size: 13px; line-height: 18px;
+}
+.role-cell { padding: 10px 0; }
+.role-cell .cell-sub { white-space: normal; overflow-wrap: anywhere; line-height: 18px; }
+@media (max-width: 720px) {
+  .role-fields { grid-template-columns: 1fr; }
+  .role-area { grid-template-columns: 1fr; padding: 8px 0; }
+  .role-foot { flex-direction: column; align-items: stretch; }
+}

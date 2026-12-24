@@ -1,0 +1,215 @@
+table inet relnet_relnet0
+delete table inet relnet_relnet0
+table inet relnet_relnet0 {
+	set allow_all {
+		type ipv4_addr
+		flags timeout
+	}
+	set allow_port {
+		type ipv4_addr . inet_service
+		flags timeout
+		elements = { 100.64.0.2 . 22 }
+	}
+	set allow_icmp {
+		type ipv4_addr
+		flags timeout
+		elements = { 100.64.0.2 }
+	}
+	set fwd_port {
+		type ipv4_addr . ipv4_addr . inet_service
+		flags interval,timeout
+	}
+	set fwd_all {
+		type ipv4_addr . ipv4_addr
+		flags interval,timeout
+	}
+	set fwd_icmp {
+		type ipv4_addr . ipv4_addr
+		flags interval,timeout
+	}
+	set internet_all {
+		type ipv4_addr
+		flags timeout
+	}
+	set internet_port {
+		type ipv4_addr . inet_service
+		flags timeout
+	}
+	set internet_icmp {
+		type ipv4_addr
+		flags timeout
+	}
+	set not_internet {
+		type ipv4_addr
+		flags interval
+		elements = { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/3 }
+	}
+	set lan_port {
+		type ipv4_addr . ipv4_addr . inet_service
+		flags interval,timeout
+	}
+	set lan_all {
+		type ipv4_addr . ipv4_addr
+		flags interval,timeout
+	}
+	set lan_src {
+		type ipv4_addr
+		flags interval
+	}
+	set site_port {
+		type ipv4_addr . ipv4_addr . inet_service
+		flags interval,timeout
+		elements = { 10.1.0.0/24 . 10.2.0.0/24 . 443 }
+	}
+	set site_all {
+		type ipv4_addr . ipv4_addr
+		flags interval,timeout
+	}
+	set allow6_all {
+		type ipv6_addr
+		flags timeout
+	}
+	set allow6_port {
+		type ipv6_addr . inet_service
+		flags timeout
+	}
+	set allow6_icmp {
+		type ipv6_addr
+		flags timeout
+	}
+	set fwd6_port {
+		type ipv6_addr . ipv6_addr . inet_service
+		flags interval,timeout
+		elements = { fd8a:1b2c:3d4e:7::6440:2 . fd8a:1b2c:3d4e:ffff:0:8:c0a8:10a/128 . 631 }
+	}
+	set fwd6_all {
+		type ipv6_addr . ipv6_addr
+		flags interval,timeout
+		elements = { fd8a:1b2c:3d4e:7::6440:3 . fd10:b::/64 }
+	}
+	set fwd6_icmp {
+		type ipv6_addr . ipv6_addr
+		flags interval,timeout
+		elements = { fd8a:1b2c:3d4e:7::6440:2 . fd8a:1b2c:3d4e:ffff:0:8:c0a8:10a/128, fd8a:1b2c:3d4e:7::6440:3 . fd10:b::/64 }
+	}
+	set internet6_all {
+		type ipv6_addr
+		flags timeout
+	}
+	set internet6_port {
+		type ipv6_addr . inet_service
+		flags timeout
+	}
+	set internet6_icmp {
+		type ipv6_addr
+		flags timeout
+	}
+	set not_internet6 {
+		type ipv6_addr
+		flags interval
+		elements = { ::/128, ::1/128, ::ffff:0.0.0.0/96, 64:ff9b::/104, 64:ff9b::a00:0/104, 64:ff9b::6440:0/106, 64:ff9b::7f00:0/104, 64:ff9b::a9fe:0/112, 64:ff9b::ac10:0/108, 64:ff9b::c0a8:0/112, 64:ff9b::e000:0/99, 64:ff9b:1::/48, 2001:db8::/32, 2002::/16, fc00::/7, fe80::/10, ff00::/8 }
+	}
+	set allow_lan6_all {
+		type ipv6_addr
+		flags interval,timeout
+		elements = { fd10:a::8/128 timeout 60s }
+	}
+	set allow_lan6_port {
+		type ipv6_addr . inet_service
+		flags interval,timeout
+		elements = { fd10:a::/64 . 22, fd10:a::/64 . 514 }
+	}
+	set site6_port {
+		type ipv6_addr . ipv6_addr . inet_service
+		flags interval,timeout
+		elements = { fd10:a::/64 . fd10:b::/64 . 443, fd10:a::/64 . fd10:b::5 . 8443 timeout 60s }
+	}
+	set site6_all {
+		type ipv6_addr . ipv6_addr
+		flags interval,timeout
+		elements = { fd10:c::/64 . fd10:b::/64 }
+	}
+	set lan6_port {
+		type ipv6_addr . ipv6_addr . inet_service
+		flags interval,timeout
+		elements = { fd10:b::/64 . fd10:a::/64 . 443, fd10:b::5/128 . fd8a:1b2c:3d4e:7::6440:3 . 514 }
+	}
+	set lan6_all {
+		type ipv6_addr . ipv6_addr
+		flags interval,timeout
+	}
+	set lan6_src {
+		type ipv6_addr
+		flags interval
+		elements = { fd10:b::/64 }
+	}
+	set lan6_keep {
+		type ipv6_addr . ipv6_addr
+		flags interval
+		elements = { fd10:b::/64 . fd10:a::/64 }
+	}
+	chain input {
+		type filter hook input priority filter; policy accept;
+		iifname != "relnet0" accept
+		ct direction reply accept
+		meta l4proto ipv6-icmp ct state related accept
+		ip daddr != 100.64.0.1 drop
+		meta l4proto { tcp, udp } ip saddr @allow_all accept
+		meta l4proto { tcp, udp } ip saddr . th dport @allow_port accept
+		icmp type echo-request ip saddr @allow_icmp accept
+		ip6 daddr != fd8a:1b2c:3d4e:7::6440:1 drop
+		meta l4proto { tcp, udp } ip6 saddr @allow6_all accept
+		meta l4proto { tcp, udp } ip6 saddr . th dport @allow6_port accept
+		icmpv6 type echo-request ip6 saddr @allow6_icmp accept
+		meta l4proto { tcp, udp } ip6 saddr @allow_lan6_all accept
+		meta l4proto { tcp, udp } ip6 saddr . th dport @allow_lan6_port accept
+		drop
+	}
+	chain forward {
+		type filter hook forward priority filter; policy accept;
+		iifname "relnet0" oifname "relnet0" drop
+		iifname != "relnet0" oifname != "relnet0" accept
+		ct direction reply accept
+		oifname "relnet0" ct state related accept
+		iifname != "relnet0" oifname "relnet0" meta l4proto { tcp, udp } ip saddr . ip daddr . th dport @lan_port accept
+		iifname != "relnet0" oifname "relnet0" meta l4proto { tcp, udp } ip saddr . ip daddr @lan_all accept
+		iifname != "relnet0" oifname "relnet0" meta l4proto { tcp, udp } ip6 saddr . ip6 daddr . th dport @lan6_port accept
+		iifname != "relnet0" oifname "relnet0" meta l4proto { tcp, udp } ip6 saddr . ip6 daddr @lan6_all accept
+		oifname "relnet0" drop
+		ip daddr 100.64.0.0/10 drop
+		oifname "relnet-via" ip6 daddr fd8a:1b2c:3d4e:ffff:0:8::/96 meta l4proto { tcp, udp } ip6 saddr . ip6 daddr . th dport @fwd6_port accept
+		oifname "relnet-via" ip6 daddr fd8a:1b2c:3d4e:ffff:0:8::/96 meta l4proto { tcp, udp } ip6 saddr . ip6 daddr @fwd6_all accept
+		oifname "relnet-via" ip6 daddr fd8a:1b2c:3d4e:ffff:0:8::/96 icmpv6 type echo-request ip6 saddr . ip6 daddr @fwd6_icmp accept
+		ip6 daddr fd8a:1b2c:3d4e::/48 drop
+		meta l4proto { tcp, udp } ip saddr . ip daddr . th dport @site_port accept
+		meta l4proto { tcp, udp } ip saddr . ip daddr @site_all accept
+		meta l4proto { tcp, udp } ip6 saddr . ip6 daddr . th dport @site6_port accept
+		meta l4proto { tcp, udp } ip6 saddr . ip6 daddr @site6_all accept
+		meta l4proto { tcp, udp } ip saddr . ip daddr . th dport @fwd_port accept
+		meta l4proto { tcp, udp } ip saddr . ip daddr @fwd_all accept
+		icmp type echo-request ip saddr . ip daddr @fwd_icmp accept
+		meta l4proto { tcp, udp } ip6 saddr . ip6 daddr . th dport @fwd6_port accept
+		meta l4proto { tcp, udp } ip6 saddr . ip6 daddr @fwd6_all accept
+		icmpv6 type echo-request ip6 saddr . ip6 daddr @fwd6_icmp accept
+		ip daddr @not_internet drop
+		ip6 daddr @not_internet6 drop
+		meta l4proto { tcp, udp } ip saddr @internet_all accept
+		meta l4proto { tcp, udp } ip saddr . th dport @internet_port accept
+		icmp type echo-request ip saddr @internet_icmp accept
+		meta l4proto { tcp, udp } ip6 saddr @internet6_all accept
+		meta l4proto { tcp, udp } ip6 saddr . th dport @internet6_port accept
+		icmpv6 type echo-request ip6 saddr @internet6_icmp accept
+		drop
+	}
+	chain postrouting {
+		type nat hook postrouting priority srcnat; policy accept;
+		oifname "relnet0" ip saddr @lan_src masquerade
+		oifname "relnet0" ip6 saddr . ip6 daddr @lan6_keep accept
+		oifname "relnet0" ip6 saddr @lan6_src masquerade
+	}
+	chain mss {
+		type filter hook forward priority mangle; policy accept;
+		iifname "relnet0" tcp flags & (syn | rst) == syn tcp option maxseg size set rt mtu
+		oifname "relnet0" tcp flags & (syn | rst) == syn tcp option maxseg size set rt mtu
+	}
+}

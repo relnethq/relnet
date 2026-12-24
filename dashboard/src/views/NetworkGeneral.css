@@ -1,0 +1,30 @@
+/* Settings → General and the first-run Create network screen. Every class starts with general-. */
+.general-inline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.general-lead { margin: 0; }
+.general-note {
+  margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--warning-soft); color: var(--warning-fg); font-size: 12px; line-height: 1.5;
+}
+.general-savebar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 4px; }
+
+/* Two-option radio rows */
+.general-radios { display: flex; flex-direction: column; gap: 16px; }
+.general-radio {
+  display: flex; gap: 10px; align-items: flex-start; border-radius: 4px; cursor: pointer;
+}
+.general-radio:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 1px; }
+.general-radio:has(input:disabled) { cursor: default; opacity: 0.7; }
+.general-radio input { margin: 2px 0 0; accent-color: var(--accent); flex: none; }
+.general-radio-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; line-height: 1.45; }
+.general-radio-title { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--text-strong); }
+.general-radio-summary { color: var(--text-soft); }
+
+/* Duration fields */
+.general-duration .hint { line-height: 1.5; }
+.general-duration .select-btn { min-width: 150px; }
+.general-custom { width: 150px; }
+.general-custom[aria-invalid='true'] { border-color: var(--danger-border); }
+.general-field-label { font-size: 13px; font-weight: 500; color: var(--text-strong); }
+
+/* Danger zone and the delete confirmation */
+.btn.general-delete { background: var(--danger-fill); border-color: var(--danger-fill); color: var(--danger-fill-fg); }
+.btn.general-delete:hover:not(:disabled) { background: var(--danger-fill); }
