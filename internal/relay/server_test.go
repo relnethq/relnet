@@ -267,9 +267,11 @@ func TestForwardSealsSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustRecv(t, ca, b, "hello a")
-	if st := e.srv.Stats(); st.Conns != 2 || st.Packets != 2 || st.Bytes != 14 {
-		t.Fatalf("stats %+v", st)
-	}
+	// Counted after the packet is queued: a can have it already.
+	eventually(t, 2*time.Second, "2 connections, 2 packets, 14 bytes", func() bool {
+		st := e.srv.Stats()
+		return st.Conns == 2 && st.Packets == 2 && st.Bytes == 14
+	})
 }
 
 // A client cannot choose the source: send carries only dst, and a forged
