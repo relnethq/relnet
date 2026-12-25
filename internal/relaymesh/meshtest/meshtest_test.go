@@ -85,8 +85,14 @@ func TestCrossInstance(t *testing.T) {
 			t.Fatal("b never got a's packet")
 		}
 	}
-	if d, _ := A.m.Counts(); d == 0 {
-		t.Fatal("no delivery counted")
+	// Forward counts after Deliver returns: b can have the packet already.
+	for wait := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		if d, _ := A.m.Counts(); d > 0 {
+			break
+		}
+		if time.Now().After(wait) {
+			t.Fatal("no delivery counted")
+		}
 	}
 	if st := A.m.Stats(); len(st) != 1 || st[0].Peer != "B" || !st[0].Up || st[0].Nodes != 1 {
 		t.Fatalf("stats %+v", st)

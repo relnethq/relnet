@@ -81,6 +81,9 @@ jobs:
       - name: typecheck
         working-directory: dashboard
         run: npx tsc -b
+      - name: test
+        working-directory: dashboard
+        run: npm test
       - name: vite build (into internal/panel/dist/app)
         working-directory: dashboard
         run: npx vite build
