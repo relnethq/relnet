@@ -23,7 +23,7 @@ flowchart TB
     control["<b>relnet control</b><br/>relnet.example.com<br/>panel, API, rules, relay"]
 
     subgraph network["acme's private network"]
-        ana["<b>Ana's laptop</b><br/>group:dev"]
+        laptop["<b>Developer laptop</b><br/>group:dev"]
         ci["<b>CI runner</b><br/>tag:ci"]
         agent["<b>AI agent</b><br/>agent:migrations"]
         app["<b>app1</b><br/>tag:app"]
@@ -37,12 +37,12 @@ flowchart TB
 
     control -.->|"keys, peers and rules"| network
 
-    ana -->|"22, 443"| app
+    laptop -->|"22, 443"| app
     ci -->|"22"| app
     app -->|"5432"| db
     agent -->|"5432, for 2 hours"| db
-    ana -->|"631"| router
-    ana -->|"optional"| exit
+    laptop -->|"631"| router
+    laptop -->|"optional"| exit
     router --> printer
     exit ---> internet
 ```
@@ -55,12 +55,12 @@ difficult NATs it goes through the control's relay, still encrypted end to end.
 | Piece | What it is | In the example |
 |---|---|---|
 | **Control server** | One per installation: web panel, API, rules and relay | `relnet.example.com`, a small VPS |
-| **Node** | A machine running `relnet up`, with its own private IP and DNS name | `app1`, `db1`, Ana's laptop |
+| **Node** | A machine running `relnet up`, with its own private IP and DNS name | `app1`, `db1`, the developer laptop |
 | **Tag** | A label for machines that do the same job; rules use it instead of names | `tag:app`, `tag:db` |
 | **Policy** | The permanent rules: who reaches what, on which ports | "`tag:app` reaches `tag:db` on 5432" |
 | **Temporary access** | One permission that expires by itself | An AI agent gets the database for 2 hours |
 | **Subnet router** | A node that gives access to a network where relnet is not installed | The office printer |
-| **Exit node** | A node others can use to go out to the Internet | Ana on hotel Wi-Fi |
+| **Exit node** | A node others can use to go out to the Internet | A developer on hotel Wi-Fi |
 
 ### The policy behind it
 
@@ -68,7 +68,7 @@ This is the whole policy for the diagram. In a network with the `grants` policy,
 
 ```jsonc
 {
-  "groups":     {"group:dev": ["user:ana@example.com", "user:luis@example.com"]},
+  "groups":     {"group:dev": ["user:dev1@example.com", "user:dev2@example.com"]},
   "members":    ["group:dev"],
   "tag_owners": {"tag:app": [], "tag:db": [], "tag:ci": [], "tag:router": [], "tag:exit": []},
   "hosts":      {"host:printer": "10.20.0.7/32"},
