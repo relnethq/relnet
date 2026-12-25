@@ -1,0 +1,44 @@
+name: installer-check
+
+# After a release is published: what a user runs, from relnet.dev, on real
+# systems. It downloads the newest release and checks its signature.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  linux:
+    name: ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["debian:12", "debian:13", "ubuntu:22.04", "ubuntu:24.04", "fedora:latest"]
+    container: ${{ matrix.image }}
+    steps:
+      - name: curl and openssl
+        run: |
+          if command -v apt-get >/dev/null; then
+            apt-get update -qq && apt-get install -y -qq curl openssl ca-certificates
+          else
+            dnf install -y -q curl openssl
+          fi
+      - &check
+        name: install from relnet.dev
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors https://relnet.dev/install -o install.sh
+          sh install.sh --download ./relnet
+          ./relnet version
+          [ -z "$TAG" ] || ./relnet version | grep -qF "$TAG"
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - *check

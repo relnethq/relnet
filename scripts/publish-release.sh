@@ -59,6 +59,10 @@ done
 step "building it again here"
 git -C "$ROOT" worktree add --quiet --detach "$tmp/src" "$commit"
 "$tmp/src/scripts/build-release.sh" -o "$tmp/local" "$version" 2>"$tmp/build.log" || { cat "$tmp/build.log" >&2; die "the build failed"; }
+"$tmp/src/scripts/release-assets.sh" "$tmp/local" "$version"
+for f in install.sh latest; do
+	diff "$tmp/local/$f" "$tmp/draft/$f" >&2 || die "GitHub's $f is not the one this tag builds: NOT signing"
+done
 diff "$tmp/local/SHA256SUMS" "$tmp/draft/SHA256SUMS" >&2 || die "GitHub's binaries are not the ones this tag builds: NOT signing"
 
 step "signing"

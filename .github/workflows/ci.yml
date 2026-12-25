@@ -111,3 +111,44 @@ jobs:
           go-version-file: go.mod
       - name: go test (PostgreSQL 17 in Docker)
         run: scripts/pg-test.sh go test -timeout 25m ./internal/control ./cmd/relnet
+
+  installer:
+    name: release build and installer
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - name: release build, as release.yml does it
+        run: |
+          scripts/build-release.sh -o bin/release/out v0.0.1
+          scripts/release-assets.sh bin/release/out v0.0.1
+      # Its tests run install.sh with the sh and the openssl of each system,
+      # against a signed release of their own.
+      - name: installer tests on Debian, Ubuntu and Fedora
+        run: |
+          CGO_ENABLED=0 go test -c -o bin/installer.test ./internal/installer
+          for image in debian:12 debian:13 ubuntu:22.04 ubuntu:24.04 fedora:latest; do
+            docker run --rm -v "$PWD:/src:ro" -w /src/internal/installer "$image" sh -ec '
+              if command -v apt-get >/dev/null; then apt-get update -qq; apt-get install -y -qq curl openssl
+              else dnf install -y -q curl openssl; fi >/dev/null 2>&1
+              /src/bin/installer.test -test.v' >"bin/${image/:/-}.log" 2>&1 &
+            pids+=("$!:$image")
+          done
+          bad=0
+          for p in "${pids[@]}"; do
+            image=${p#*:} log=bin/${image/:/-}.log
+            if wait "${p%%:*}" && ! grep -- '--- SKIP' "$log"; then echo "ok   $image"; else echo "::error::$image"; tail -n 60 "$log"; bad=1; fi
+          done
+          exit $bad
+      - name: install, install again and uninstall, with systemd
+        run: scripts/install-check.sh bin/release/out/install.sh bin/release/out/relnet_v0.0.1_linux_amd64
