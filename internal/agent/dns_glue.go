@@ -275,7 +275,9 @@ func (a *agent) dnsOnMap(m *cc.NetMap) {
 		}
 		r.forward = append(r.forward, sf)
 	}
-	z.Default = r.defaultZone()
+	if m.DNS != nil { // off: not even until dnsForwardOnMap does the exit node get queries
+		z.Default = r.defaultZone()
+	}
 	r.srv.SetZone(z)
 	a.dnsApply(r)
 	r.mu.Unlock()

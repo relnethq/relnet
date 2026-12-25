@@ -404,11 +404,14 @@ func TestMESH_FWDTTL1AndSourceChecked(t *testing.T) {
 	}
 	before := recv(c)
 	const N = 300
-	for i := range N {
-		_ = xc.Send(y.key, []byte(fmt.Sprint(i)))
-	}
-	for i := range N {
-		expect(t, yr, x.key, fmt.Sprint(i))
+	// In batches: more than relay.DefaultQueueLen at once may be dropped.
+	for i := 0; i < N; i += 100 {
+		for j := i; j < i+100; j++ {
+			_ = xc.Send(y.key, []byte(fmt.Sprint(j)))
+		}
+		for j := i; j < i+100; j++ {
+			expect(t, yr, x.key, fmt.Sprint(j))
+		}
 	}
 	expectNothing(t, yr, 100*time.Millisecond)
 	if d := recv(c) - before; d > 4 {
