@@ -139,8 +139,12 @@ jobs:
           CGO_ENABLED=0 go test -c -o bin/installer.test ./internal/installer
           for image in debian:12 debian:13 ubuntu:22.04 ubuntu:24.04 fedora:latest; do
             docker run --rm -v "$PWD:/src:ro" -w /src/internal/installer "$image" sh -ec '
-              if command -v apt-get >/dev/null; then apt-get update -qq; apt-get install -y -qq curl openssl
-              else dnf install -y -q curl openssl /usr/bin/setpriv; fi >/dev/null 2>&1
+              deps() {
+                if command -v apt-get >/dev/null; then apt-get update -qq && apt-get install -y -qq curl openssl
+                else dnf install -y -q curl openssl /usr/bin/setpriv; fi
+              }
+              # The mirrors fail now and then.
+              deps || { sleep 10; deps; } || { sleep 30; deps; }
               exec setpriv --reuid=1000 --regid=1000 --clear-groups /src/bin/installer.test -test.v' >"bin/${image/:/-}.log" 2>&1 &
             pids+=("$!:$image")
           done

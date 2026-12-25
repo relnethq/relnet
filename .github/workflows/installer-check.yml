@@ -22,11 +22,15 @@ jobs:
     steps:
       - name: curl and openssl
         run: |
-          if command -v apt-get >/dev/null; then
-            apt-get update -qq && apt-get install -y -qq curl openssl ca-certificates
-          else
-            dnf install -y -q curl openssl
-          fi
+          deps() {
+            if command -v apt-get >/dev/null; then
+              apt-get update -qq && apt-get install -y -qq curl openssl ca-certificates
+            else
+              dnf install -y -q curl openssl
+            fi
+          }
+          # The mirrors fail now and then.
+          deps || { sleep 10; deps; } || { sleep 30; deps; }
       - &check
         name: install from relnet.dev
         env:
