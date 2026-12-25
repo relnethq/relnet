@@ -103,6 +103,19 @@ func verifySignature(secret, id, ts string, body []byte, header string) bool {
 	return false
 }
 
+// deliveriesUntil is the delivery history of a webhook of lab once its last
+// attempt is the wanted one: the server records an attempt after the receiver
+// has answered. After 5 s it returns what there is.
+func deliveriesUntil(t *testing.T, e *env, id string, last func(cc.WebhookDelivery) bool) []cc.WebhookDelivery {
+	t.Helper()
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		ds := must[[]cc.WebhookDelivery](t)(e.admin.Deliveries(context.Background(), "lab", id))
+		if (len(ds) > 0 && last(ds[len(ds)-1])) || time.Now().After(end) {
+			return ds
+		}
+	}
+}
+
 func webhook(t *testing.T, e *env, network string, req cc.WebhookCreate) *cc.Webhook {
 	t.Helper()
 	return must[*cc.Webhook](t)(e.admin.CreateWebhook(context.Background(), network, req))
@@ -299,7 +312,7 @@ func TestWebhookRetryBackoffAndOrder(t *testing.T) {
 	if got.Status != "failing" || got.LastError == nil || *got.LastError != "HTTP 500" {
 		t.Fatalf("while failing: %+v", got)
 	}
-	ds := must[[]cc.WebhookDelivery](t)(e.admin.Deliveries(ctx, "lab", wh.ID))
+	ds := deliveriesUntil(t, e, wh.ID, func(d cc.WebhookDelivery) bool { return d.Attempt == 8 })
 	if len(ds) != 8 || ds[7].Attempt != 8 || *ds[7].StatusCode != 500 {
 		t.Fatalf("deliveries: %+v", ds)
 	}
@@ -439,8 +452,7 @@ func TestWebhooksGoWithNetworkAndHistoryIsCapped(t *testing.T) {
 	for range 105 {
 		last = rc.next(t)
 	}
-	time.Sleep(50 * time.Millisecond) // the last attempt is recorded after the response
-	ds := must[[]cc.WebhookDelivery](t)(e.admin.Deliveries(ctx, "lab", wh.ID))
+	ds := deliveriesUntil(t, e, wh.ID, func(d cc.WebhookDelivery) bool { return d.EventID == last.ID })
 	if len(ds) != 100 || ds[99].EventID != last.ID {
 		t.Fatalf("history: %d, last %v", len(ds), ds[len(ds)-1])
 	}
