@@ -249,6 +249,7 @@ For another platform, `GOOS=linux GOARCH=arm64 scripts/build.sh bin/relnet-linux
 go test ./...                  # no root needed: agents run on an in-process network
 scripts/dev-dashboard.sh       # control server with demo data, and the panel with hot reload
 scripts/dev-linux.sh test      # tests that need root, in Docker
+git config core.hooksPath .githooks   # once: run the quick checks of CI before every push
 ```
 
 The server is in `internal/control`, the agent in `internal/agent`, the rules engine in `internal/policy`, the CLI in

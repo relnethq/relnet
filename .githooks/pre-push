@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# The quick part of CI, before every push: about a minute the first time and a
+# few seconds after that (go test caches). Once per clone:
+#
+#   git config core.hooksPath .githooks
+#
+# It checks the commits being pushed, not the working tree, in a worktree of
+# its own (.git/pre-push), so unfinished changes do not matter. CI also runs
+# -race, internal/e2e, PostgreSQL and the installer on several systems.
+# To skip it: git push --no-verify
+set -euo pipefail
+
+# git sets these for hooks; they would confuse git in the other worktree.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX
+top=$(git rev-parse --show-toplevel)
+common=$(cd "$(git rev-parse --git-common-dir)" && pwd)
+tree=$common/pre-push
+lock=$common/pre-push.lock
+logs=$(mktemp -d)
+
+cleanup() {
+	rm -rf "$logs"
+	[ "$(cat "$lock/pid" 2>/dev/null)" != $$ ] || rm -rf "$lock"
+}
+trap cleanup EXIT
+# One push at a time: they share the worktree.
+until mkdir "$lock" 2>/dev/null; do
+	if ! kill -0 "$(cat "$lock/pid" 2>/dev/null || echo 0)" 2>/dev/null; then
+		sleep 1 # perhaps it is only being created
+		kill -0 "$(cat "$lock/pid" 2>/dev/null || echo 0)" 2>/dev/null || rm -rf "$lock"
+	fi
+	sleep 1
+done
+echo $$ >"$lock/pid"
+
+names='' pids=''
+# check NAME COMMAND...: in the background; its output is shown if it fails.
+check() {
+	local name=$1
+	shift
+	("$@") >"$logs/$name" 2>&1 </dev/null &
+	pids="$pids $!" names="$names $name"
+}
+have() { command -v "$1" >/dev/null || { echo "pre-push: no $1 here, that check is left to CI" >&2; return 1; }; }
+changed() { [ -z "$files" ] || printf '%s\n' "$files" | grep -qE "$1"; } # no list = everything
+
+fmt() { test -z "$(git ls-files -z '*.go' | xargs -0 gofmt -l | tee /dev/stderr)"; }
+shell() { git ls-files -z '*.sh' .githooks | xargs -0 shellcheck; }
+# Without the slow packages, unless they are what changed, and the benchmarks,
+# which fail on a busy machine.
+gotest() {
+	local skip=e2e p
+	for p in agent pathbind installer; do changed "^internal/$p/" || skip="$skip|$p"; done
+	go list ./... | grep -vE "/internal/($skip)\$" | xargs go test -short -skip 'Spike|Cost' -timeout 5m |
+		grep -vE '^ok|no test files' || [ "${PIPESTATUS[2]}" = 0 ]
+}
+panel() {
+	cd dashboard
+	if cmp -s package-lock.json "$top/dashboard/package-lock.json" && [ -d "$top/dashboard/node_modules" ]; then
+		[ -d node_modules ] && [ ! -L node_modules ] || ln -sfn "$top/dashboard/node_modules" node_modules
+	else
+		[ ! -L node_modules ] || rm node_modules
+		npm ci --silent
+	fi
+	npx tsc -b
+	npm test --silent
+	npx vite build --outDir "$logs/app" --emptyOutDir
+}
+
+start=$SECONDS done_shas=' '
+while read -r _ sha _ old; do
+	case $sha in *[!0]*) ;; *) continue ;; esac # a deleted branch
+	sha=$(git rev-parse "$sha^{commit}")
+	case $done_shas in *" $sha "*) continue ;; esac
+	done_shas="$done_shas$sha "
+	files=$(git diff --name-only "$old" "$sha" 2>/dev/null || true)
+
+	echo "pre-push: checking $(git log -1 --format='%h %s' "$sha")" >&2
+	[ -e "$tree/.git" ] || { git worktree prune; git worktree add --quiet --force --detach "$tree" "$sha"; }
+	cd "$tree"
+	git checkout --quiet --force --detach "$sha"
+
+	names='' pids='' bad=''
+	check gofmt fmt
+	check vet go vet ./...
+	check go-test gotest
+	if have shellcheck; then check shellcheck shell; fi
+	if have actionlint; then check actionlint actionlint; fi
+	if changed '^dashboard/' && have npm; then check panel panel; fi
+	# shellcheck disable=SC2086 # one word per check
+	set -- $names
+	for pid in $pids; do
+		if ! wait "$pid"; then
+			bad="$bad $1"
+			echo "--- $1" >&2
+			tail -n 60 "$logs/$1" >&2
+		fi
+		shift
+	done
+	[ -z "$bad" ] || { echo "pre-push: NOT pushed, failed:$bad (git push --no-verify skips the checks)" >&2; exit 1; }
+done
+echo "pre-push: OK in $((SECONDS - start)) s" >&2

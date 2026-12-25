@@ -60,7 +60,7 @@ jobs:
           ! go version -m bin/relnet | grep -q gvisor
       - name: shellcheck (every tracked .sh, the embedded installer and launcher too)
         if: runner.os == 'Linux'
-        run: git ls-files -z '*.sh' | xargs -0 shellcheck
+        run: git ls-files -z '*.sh' .githooks | xargs -0 shellcheck
 
   dashboard:
     name: panel (tsc + vite build, embedded in the binary)
