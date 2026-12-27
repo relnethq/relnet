@@ -71,8 +71,18 @@ jobs:
           sudo modprobe wireguard || echo "no wireguard module: the kernel backend will be skipped"
       - name: build
         run: go build -o bin/relnet ./cmd/relnet
+      # Ubuntu confines wg with AppArmor, and then not even root reads the
+      # keys that the tests leave in /tmp ("fopen: Permission denied").
+      - name: wg may read the test keys
+        run: |
+          if [ -e /etc/apparmor.d/wg ]; then sudo apparmor_parser -R /etc/apparmor.d/wg; fi
+          wg genkey > "$RUNNER_TEMP/k"
+          sudo ip link add wgcheck type wireguard
+          sudo wg set wgcheck private-key "$RUNNER_TEMP/k"
+          sudo ip link del wgcheck
+      # The throughput comparison needs no root, and ci.yml runs it.
       - name: go test -tags privileged (root)
-        run: sudo -E env "PATH=$PATH" go test -tags privileged ./...
+        run: sudo -E env "PATH=$PATH" go test -tags privileged -skip '^TestSpikeSP12Throughput$' ./...
       - name: netns e2e (userspace + kernel)
         run: sudo -E env "PATH=$PATH" scripts/netns-e2e.sh
 
