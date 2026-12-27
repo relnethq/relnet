@@ -42,6 +42,7 @@ trap cleanup EXIT
 
 step "the draft of $version in $REPO"
 [ "$(gh release view "$version" -R "$REPO" --json isDraft --jq .isDraft)" = true ] || die "$version is not a draft: already published?"
+[ -n "$(gh release view "$version" -R "$REPO" --json body --jq .body | tr -d '[:space:]')" ] || die "the draft has no notes: write what changes (gh release edit $version -R $REPO --notes-file FILE); relnet.dev/changelog shows them"
 gh release download "$version" -R "$REPO" -D "$tmp/draft"
 rm -f "$tmp/draft/manifest.json.sig" # of an earlier try: made again below
 

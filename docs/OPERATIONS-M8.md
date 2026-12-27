@@ -15,13 +15,14 @@ openssl pkey -in release.pem -pubout -outform DER | tail -c 32 | base64    # la 
 ```
 
 **Cada release en GitHub**: sube un tag `vX.Y.Z` de un commit de `main` con `ci` y `heavy` en verde. `release.yml`
-compila y deja un borrador sin firmar. Después, en la máquina que puede leer la clave:
+compila y deja un borrador sin firmar y sin notas. Escribe en él qué cambia, en inglés y como lista: es lo que sale en
+relnet.dev/changelog. Después, en la máquina que puede leer la clave:
 
 ```sh
 git fetch --tags && scripts/publish-release.sh -k /Volumes/clave/release.pem v0.8.0
 ```
 
-El script comprueba el origen, recompila el tag y compara los binarios, firma, sube `manifest.json.sig` y pregunta antes
+El script comprueba que hay notas y el origen, recompila el tag y compara los binarios, firma, sube `manifest.json.sig` y pregunta antes
 de publicar. Conecta el disco de la clave solo cuando lo pida.
 
 **Sin GitHub**, con el árbol limpio y el tag puesto:
