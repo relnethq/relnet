@@ -49,6 +49,7 @@ for v in v0.1.0 v0.2.0; do
 done
 for p in "${pids[@]}"; do wait "$p"; done
 # v0.3.0 says its version and writes its units, but its control never starts.
+# shellcheck disable=SC2016 # expanded by the script it writes
 printf '#!/bin/sh\ncase $1 in\nversion) echo v0.3.0 ;;\ncontrol) echo broken >&2; exit 1 ;;\n*) exec /old/v0.2.0 "$@" ;;\nesac\n' >"$WORK/v0.3.0"
 cp "$WORK/v0.2.0" "$WORK/v0.4.0"
 release() { # release VERSION KEY
@@ -158,7 +159,7 @@ has_network
 
 echo "==> v0.2.0"
 order v0.2.0
-wait_for self_update.state done 60
+wait_for self_update.state "done" 60
 { [ "$(rel | get current)" = v0.2.0 ] && [ "$(version)" = v0.2.0 ]; } || die "not v0.2.0"
 has_network
 

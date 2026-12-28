@@ -772,6 +772,7 @@ control_rollback() {
 	if [ -n "$SWAPPED" ]; then
 		run mv -f "$BIN.control-old" "$BIN" || return 1
 		# A migration cannot be undone, only put back.
+		# shellcheck disable=SC2016 # expanded by the inner sh
 		as_relnet sh -c 'rm -f "$1/relnet.db" "$1/relnet.db-wal" "$1/relnet.db-shm" && cp -p "$1"/update-backup/relnet.db* "$1/"' sh "$DATA" || return 1
 		control_unit
 		run systemctl daemon-reload
@@ -809,12 +810,14 @@ if [ -f "$UNIT" ] && [ -f "$CONF/control.env" ]; then
 		[ "$("$BIN.new" version 2>/dev/null)" = "$VERSION" ] || die "the new binary does not run on this machine"
 		STOPPED=1
 		run systemctl stop "$SERVICE"
+		# shellcheck disable=SC2016 # expanded by the inner sh
 		as_relnet sh -c 'umask 077; rm -rf "$1/update-backup" && mkdir "$1/update-backup" && cp -p "$1"/relnet.db* "$1/update-backup/"' sh "$DATA" ||
 			die "the database could not be copied first (is the disk full?)"
 		run cp -p "$BIN" "$BIN.control-old"
 		SWAPPED=1
 		run mv -f "$BIN.new" "$BIN"
 		# The new version's units, from its own installer.
+		# shellcheck disable=SC2015 # die if either fails
 		"$BIN" release install-script >"$TMP/new.sh" && sh "$TMP/new.sh" --write-units || die "$VERSION could not write its service"
 		run systemctl reset-failed "$SERVICE" 2>/dev/null || true # its starts of before do not count
 		run systemctl start "$SERVICE" || die "$VERSION did not start"
