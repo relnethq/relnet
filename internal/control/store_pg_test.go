@@ -278,6 +278,51 @@ func TestPG_ConcurrentOpen(t *testing.T) {
 	}
 }
 
+// Another instance commits the meta rows while this one starts: the conflict
+// (40001) must not stop it.
+func TestPG_ConcurrentMeta(t *testing.T) {
+	dsn := pgdbtest.DSN(t)
+	db, err := OpenDB(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`DELETE FROM meta WHERE key = 'ula48'`); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`INSERT INTO meta (key, value) VALUES ('ula48', 'fd00:1:2::/48')`); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		db, err := OpenDB(dsn)
+		if err == nil {
+			db.Close()
+		}
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("it did not wait for the other instance's row (%v)", err)
+	case <-time.After(500 * time.Millisecond):
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	var v string
+	if err := db.QueryRow(`SELECT value FROM meta WHERE key = 'ula48'`).Scan(&v); err != nil || v != "fd00:1:2::/48" {
+		t.Fatalf("ula48 %q (%v), want the first instance's", v, err)
+	}
+}
+
 // A database migrated by a newer binary (unknown v7) does not start, on
 // either engine, and is left untouched.
 func TestPG_NewerSchemaRefused(t *testing.T) {

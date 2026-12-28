@@ -731,12 +731,16 @@ func TestSSO_EnrolRefusals(t *testing.T) {
 		st := s.enrol(cc.InteractiveRegister{})
 		b := s.browser(nil)
 		_, _, csrf := s.confirm(b, st, "alice@x.com")
+		wrong := "A" + csrf[1:]
+		if wrong == csrf {
+			wrong = "B" + csrf[1:]
+		}
 		for name, tc := range map[string]struct {
 			b    *http.Client
 			csrf string
 		}{
 			"no csrf":         {b, ""},
-			"wrong csrf":      {b, csrf[:len(csrf)-2] + "AA"},
+			"wrong csrf":      {b, wrong},
 			"another browser": {s.browser(nil), csrf},
 		} {
 			for _, action := range []string{"approve", "deny"} {

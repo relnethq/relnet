@@ -33,11 +33,20 @@ func openPostgres(dsn, passwordFile string) (*sql.DB, error) {
 		db.Close()
 		return nil, err
 	}
-	if err := ensureMeta(db); err != nil {
-		db.Close()
-		return nil, err
+	// Instances that start at once on a fresh database write the same rows:
+	// the one that loses the conflict finds them on the next try.
+	for attempt := 1; ; attempt++ {
+		err := ensureMeta(db)
+		if err == nil {
+			return db, nil
+		}
+		if !pgdb.Retryable(err) || attempt == txAttempts {
+			db.Close()
+			return nil, err
+		}
+		d := txRetryBase << (attempt - 1)
+		time.Sleep(d/2 + rand.N(d))
 	}
-	return db, nil
 }
 
 // pgBaselineVersion is the SQLite schema version pgBaseline equals:
