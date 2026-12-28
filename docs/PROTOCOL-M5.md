@@ -189,6 +189,9 @@ muerto (fuera de `instances`) o lleva más de 60 s.
 Orden en `routerStart`, siempre:
 
 1. Cadena `forward` default-deny en la tabla `relnet_<if>` (nft) o en el engine userspace.
+   Otro firewall (Docker, ufw) puede poner `DROP` en el `FORWARD` de iptables, y eso gana a cualquier `accept` de
+   nft: mientras reenvía, `fwd` tiene ahí la cadena `relnet-<if>`, que acepta lo que entra o sale por la interfaz de
+   la malla. No abre nada: decide el filtro. Sin `iptables` no hace nada, y con firewalld no basta.
 2. Reglas.
 3. `fwd.Up`, que activa `ip_forward` y SNAT.
 

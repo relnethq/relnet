@@ -36,7 +36,7 @@ var (
 
 func state6(x execx.Runner) string {
 	out, _ := x.Run(context.Background(), "sh", "-c",
-		"sysctl -n net.ipv4.ip_forward net.ipv6.conf.all.forwarding; nft list tables; ip -6 route show default; sysctl -n net.ipv6.conf.fwr6-i.accept_ra 2>/dev/null")
+		"sysctl -n net.ipv4.ip_forward net.ipv6.conf.all.forwarding; nft list tables | grep -vE '^table ip6? filter$'; ip -6 route show default; sysctl -n net.ipv6.conf.fwr6-i.accept_ra 2>/dev/null")
 	return string(out)
 }
 
@@ -215,6 +215,7 @@ func TestPrivilegedIPv6(t *testing.T) {
 			if err := ds.SetSelf(self, exit); err != nil {
 				t.Fatal(err)
 			}
+			dockerForward(t, x)
 			fw := fwd.New(x).(fwd.ForwarderV2)
 			if err := fw.UpWith(ctx, fwd.Config{Ifname: r.ifname, SNAT: true, IPv6: true}); err != nil {
 				t.Fatal(err)

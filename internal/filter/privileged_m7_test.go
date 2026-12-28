@@ -285,6 +285,7 @@ func TestPrivilegedM7(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			dockerForward(t, x)
 			fw := fwd.New(x).(fwd.ForwarderV3)
 			if err := fw.UpWith(ctx, fwd.Config{Ifname: r.ifname, SNAT: true, Routes: []netip.Prefix{officeB}}); err != nil {
 				t.Fatal(err)

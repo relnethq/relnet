@@ -67,7 +67,7 @@ jobs:
       - name: tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq iproute2 iputils-ping netcat-openbsd jq nftables wireguard-tools
+          sudo apt-get install -y -qq iproute2 iputils-ping netcat-openbsd jq iptables nftables wireguard-tools
           sudo modprobe wireguard || echo "no wireguard module: the kernel backend will be skipped"
       - name: build
         run: go build -o bin/relnet ./cmd/relnet
@@ -87,9 +87,8 @@ jobs:
       - name: dnscfg and netcfg (root)
         if: ${{ !cancelled() }}
         run: sudo -E env "PATH=$PATH" go test -tags privileged -p 1 ./internal/dnscfg ./internal/netcfg
-      # In a network of its own: its tests use the machine as a router, and
-      # Docker's "FORWARD DROP" on the runner stops what a router forwards.
-      # Known limit: the same happens to a relnet router on a Docker host.
+      # In a network of its own: its tests use the machine as a router, change
+      # its firewall and listen on port 22, where the runner has its sshd.
       - name: filter (root, in its own netns)
         if: ${{ !cancelled() }}
         run: |
