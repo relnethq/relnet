@@ -118,6 +118,16 @@ let every machine see every other.
 
 Behind your own reverse proxy use `--tls proxy`; with your own certificate, `--tls own --cert FILE --key FILE`.
 
+Without a domain, use the server's IP address and a port:
+
+```sh
+curl -fsSL https://relnet.dev/install | sh -s -- --tls none --domain 203.0.113.10 --port 7070 --yes
+```
+
+The panel is then at `http://203.0.113.10:7070`, **without encryption**: passwords, keys and tokens can be read on the
+way, and whoever can change that traffic controls the network. Use it for tests or inside a private network. Open the
+port you chose and `3478/udp`.
+
 ### 2. Add machines
 
 In the panel, **Add machine** gives you a command and a one-time key. Run the command and paste the key when it asks:

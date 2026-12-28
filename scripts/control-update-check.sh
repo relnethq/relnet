@@ -8,8 +8,15 @@
 #   3. v0.4.0 signed with another key: refused, the server is not touched
 # Needs Docker.
 #
-#   scripts/control-update-check.sh
+#   scripts/control-update-check.sh          behind a proxy (--tls proxy)
+#   scripts/control-update-check.sh none     without a domain (--tls none)
 set -euo pipefail
+
+case ${1:-proxy} in
+proxy) MODE='--domain relnet.example.com --tls proxy' URL=http://127.0.0.1:7070 ;;
+none) MODE='--domain 203.0.113.10 --port 8080 --tls none' URL=http://127.0.0.1:8080 ;;
+*) echo "usage: $0 [proxy|none]" >&2; exit 2 ;;
+esac
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WORK=$(mktemp -d)
@@ -110,14 +117,14 @@ END
 offer() { box sh -c "cp /www/relnet/$1/* /www/latest/"; }
 offer v0.1.0
 installer() {
+	# shellcheck disable=SC2086 # several words
 	box env RELNET_BASE_URL=https://rel.test RELNET_UPDATE_SOURCE=https://rel.test/latest/manifest.json \
-		sh /install.sh --version v0.1.0 --domain relnet.example.com --tls proxy --yes >"$WORK/install.log" 2>&1 ||
+		sh /install.sh --version v0.1.0 $MODE --yes >"$WORK/install.log" 2>&1 ||
 		{ cat "$WORK/install.log"; die "install"; }
 }
 installer
 grep -q 'asks GitHub' "$WORK/install.log" || die "the installer does not say that it checks for versions"
 token=$(box cat /var/lib/relnet-control/relnet.admin-token)
-URL=http://127.0.0.1:7070
 api() { box curl -sS --max-time 5 -H "Authorization: Bearer $token" -H "Idempotency-Key: $RANDOM$RANDOM" "$@"; }
 rel() { api $URL/v1/server/release 2>/dev/null || true; }
 get() {

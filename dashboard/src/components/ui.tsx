@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { ArrowRight, Check, ChevronDown, ChevronRight, Copy, MoreHorizontal, Search, X, type LucideIcon } from 'lucide-react'
+import { copyText } from '../util'
 
 /** Icon defaults: thin, rounded strokes at 16px, like the rest of the UI. */
 export const ICON = { size: 16, strokeWidth: 1.75, absoluteStrokeWidth: true } as const
@@ -76,9 +77,13 @@ export function CopyButton({ text }: { text: string }) {
       type="button"
       className="btn"
       onClick={() => {
-        void navigator.clipboard.writeText(text)
-        setDone(true)
-        setTimeout(() => setDone(false), 1500)
+        copyText(text).then(
+          () => {
+            setDone(true)
+            setTimeout(() => setDone(false), 1500)
+          },
+          () => undefined,
+        )
       }}
     >
       {done ? 'Copied' : 'Copy'}
@@ -98,9 +103,13 @@ export function Copyable({ text, label, children }: { text: string; label: strin
         title={done ? 'Copied' : `Copy ${label}`}
         aria-label={done ? 'Copied' : `Copy ${label}`}
         onClick={() => {
-          void navigator.clipboard.writeText(text)
-          setDone(true)
-          setTimeout(() => setDone(false), 1500)
+          copyText(text).then(
+            () => {
+              setDone(true)
+              setTimeout(() => setDone(false), 1500)
+            },
+            () => undefined,
+          )
         }}
       >
         {done ? <Check {...ICON} aria-hidden="true" /> : <Copy {...ICON} aria-hidden="true" />}

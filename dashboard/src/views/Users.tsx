@@ -5,6 +5,7 @@ import { ask, errorText, notify } from '../components/dialogs'
 import { ICON, CountPill, Empty, Group, ListToolbar, Modal, PageHeader, RowMenu, SearchInput, type MenuAction } from '../components/ui'
 import { EmptyState } from '../components/EmptyState'
 import { managedBy } from '../machineSearch'
+import { plainHttp } from '../shell'
 import type { Can } from '../permissions'
 import { dateOf, rel } from '../util'
 import { Select } from '../components/Select'
@@ -461,7 +462,7 @@ function InviteUser({ onClose, network, roles, rolesError, onCreated }: { onClos
     }
   }
 
-  const sso = `sudo relnet up -control ${location.origin} -login -network ${network.name}`
+  const sso = `sudo relnet up -control ${location.origin}${plainHttp(location.origin) ? ' -insecure' : ''} -login -network ${network.name}`
   return (
     <form onSubmit={submit} className="add-machine">
       <h2>Invite user</h2>

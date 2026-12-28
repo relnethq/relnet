@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Copy, Check } from 'lucide-react'
 import { api, installCommand, type Network, type User } from '../api'
 import { ICON, Modal } from '../components/ui'
-import { parseTags } from '../util'
-import { machineNameError, shellQuote } from '../shell'
+import { copyText, parseTags } from '../util'
+import { installScript, machineNameError, plainHttp, shellQuote } from '../shell'
 import { useCan } from '../permissions'
 import { DurationInput, ONE_HOUR, ttlOf } from '../components/Duration'
 
@@ -86,9 +86,10 @@ export function AddMachine(props: { open: boolean; onClose: () => void; network:
   const t = parseTags(tags)
   const cmd = login
     ? [
-        `curl -fsSL ${location.origin}/install.sh | sudo sh &&`,
+        `${installScript(location.origin, '--agent')} &&`,
         'sudo relnet up',
         `-control ${location.origin}`,
+        plainHttp(location.origin) && '-insecure',
         name.trim() && `-name ${shellQuote(name.trim())}`,
         '-login',
         `-network ${shellQuote(props.network.name)}`,
@@ -209,9 +210,13 @@ export function CommandBox({ text, disabled }: { text: string; disabled: boolean
       className="cmd-box"
       disabled={disabled}
       onClick={() => {
-        void navigator.clipboard.writeText(text)
-        setCopied(true)
-        setTimeout(() => setCopied(false), 1500)
+        copyText(text).then(
+          () => {
+            setCopied(true)
+            setTimeout(() => setCopied(false), 1500)
+          },
+          () => undefined,
+        )
       }}
     >
       <code>{text}</code>
