@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Copy, Pencil, Plus, Trash2 } from 'lucide-react'
 import { api, ApiError, type Permission, type Role } from '../api'
 import { ask, notify } from '../components/dialogs'
-import { CountPill, Empty, ListToolbar, Modal, PageHeader, RowMenu } from '../components/ui'
+import { ICON, CountPill, Empty, ListToolbar, Modal, PageHeader, RowMenu } from '../components/ui'
 import { useLoad } from '../hooks'
 import './Roles.css'
 
@@ -92,7 +92,7 @@ export function Roles({ admin, tick, onChanged }: { admin: boolean; tick: number
         action={
           admin && (
             <button className="btn primary" onClick={() => setEditing({})}>
-              <Plus size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+              <Plus {...ICON} aria-hidden="true" />
               New role
             </button>
           )
@@ -116,7 +116,7 @@ export function Roles({ admin, tick, onChanged }: { admin: boolean; tick: number
             {roles.data.map((r) => (
               <div key={r.id} className="tbl-row" style={COLS}>
                 <span className="cell-stack role-cell">
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                  <span className="row">
                     <span className="cell-name" title={r.name}>{r.name}</span>
                     {r.builtin && <span className="tag" style={{ flex: 'none' }}>Built-in</span>}
                   </span>

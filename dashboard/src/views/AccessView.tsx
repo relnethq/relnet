@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, installCommand, type Access, type AccessCheckResult, type Machine, type Network } from '../api'
 import { Ban, Bot, Pencil, Plus, Server, ShieldQuestion, Tag, User, type LucideIcon } from 'lucide-react'
 import { ask, errorText, notify } from '../components/dialogs'
-import { Arrow, CopyButton, CountPill, Empty, Group, ListStatus, ListToolbar, Modal, PageHeader, RowMenu, SearchInput, type ListLoad } from '../components/ui'
+import { ICON, Arrow, CopyButton, CountPill, Empty, Group, ListStatus, ListToolbar, Modal, PageHeader, RowMenu, SearchInput, type ListLoad } from '../components/ui'
 import { EmptyState } from '../components/EmptyState'
 import { useCan } from '../permissions'
 import { left, parsePorts, remaining } from '../util'
@@ -101,12 +101,12 @@ export function AccessView(props: {
         action={
           <>
             <button className="btn" onClick={() => setChecking(true)}>
-              <ShieldQuestion size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+              <ShieldQuestion {...ICON} aria-hidden="true" />
               Check access
             </button>
             {canWrite && (
               <button className="btn primary" onClick={() => props.setCreateOpen(true)}>
-                <Plus size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+                <Plus {...ICON} aria-hidden="true" />
                 New access
               </button>
             )}
@@ -136,7 +136,7 @@ export function AccessView(props: {
           action={
             canWrite && (
               <button className="btn primary" onClick={() => props.setCreateOpen(true)}>
-                <Plus size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+                <Plus {...ICON} aria-hidden="true" />
                 New access
               </button>
             )
@@ -167,9 +167,9 @@ export function AccessView(props: {
                   const Icon = subjectIcon(a.subject)
                   return (
                     <div key={a.id} className="tbl-row" style={COLS} title={a.warnings.map((w) => w.message).join('\n') || undefined}>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                        <span className="avatar" style={{ background: 'var(--fill-muted)', color: 'var(--fg-soft)' }}>
-                          <Icon size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+                      <span className="row">
+                        <span className="avatar quiet">
+                          <Icon {...ICON} aria-hidden="true" />
                         </span>
                         <span className="cell-stack">
                           <span className="cell-name" title={a.subject}>{a.subject}</span>
@@ -179,7 +179,7 @@ export function AccessView(props: {
                       <Arrow />
                       <span className="cell-name small" style={{ fontWeight: 400 }} title={a.target}>{a.target}</span>
                       <span className="mono small soft">{a.ports.join(', ')}</span>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <span className="row">
                         <span className="bar">
                           <span style={{ width: `${pct * 100}%`, background: st.bar }} />
                         </span>
@@ -207,7 +207,7 @@ export function AccessView(props: {
           </div>
         </div>
       )}
-      <p className="small muted" style={{ margin: '12px 16px 0' }}>
+      <p className="small muted table-note">
         Access is one-way: the subject initiates, the target only replies. When access expires or is revoked, open
         connections are cut too.
       </p>
@@ -253,9 +253,9 @@ function Checker({ open, onClose, network, from, to }: { open: boolean; onClose:
 
   return (
     <Modal open={open} onClose={onClose}>
-    <form onSubmit={check} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <form className="stack" onSubmit={check}>
       <h2>Check access</h2>
-      <p className="small muted" style={{ margin: 0 }}>
+      <p className="small muted">
         Can one machine open a connection to another on {network.name}? Access is one-way. Besides machines, From takes a LAN address behind a
         router (<span className="mono">192.168.1.20</span>, <span className="mono">host:printer</span>) and To an IPv4 or IPv6 address.
       </p>
@@ -290,8 +290,8 @@ function CheckResult({ r }: { r: AccessCheckResult }) {
   const routers = r.via_routers?.length ? r.via_routers : r.via ? [r.via] : []
   const rules = r.acl_rules ?? []
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+    <div className="stack tight">
+      <div className="row">
         <div className={`verdict ${r.allowed ? 'ok' : 'no'}`}>{r.allowed ? 'Allowed' : 'Denied'}</div>
         <span className="small muted">{REASON[r.reason] ?? r.reason}</span>
       </div>
@@ -411,7 +411,7 @@ function CreateAccess(props: {
       {joinKey ? (
         <>
           <h2>Access created</h2>
-          <p className="small muted" style={{ margin: 0 }}>
+          <p className="small muted">
             {subject} gets a single-use join key. It is shown only once and expires with the access.
           </p>
           <div className="secret">{joinKey}</div>
@@ -424,7 +424,7 @@ function CreateAccess(props: {
           </div>
         </>
       ) : (
-        <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <form className="stack" onSubmit={submit}>
           <h2>{edit ? 'Edit access' : 'New access'}</h2>
           <div className="field">
             <label htmlFor="acc-subject">Subject (who initiates)</label>
@@ -452,7 +452,7 @@ function CreateAccess(props: {
               required
             />
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
+          <div className="cols-2">
             <div className="field">
               <label htmlFor="acc-ports">Ports</label>
               <input id="acc-ports" className="input mono" placeholder="5432, 443" value={ports} onChange={(e) => setPorts(e.target.value)} required />
@@ -462,7 +462,7 @@ function CreateAccess(props: {
               <DurationInput id="acc-ttl" value={ttl} onChange={setTtl} optional={edit && 'Keep'} />
             </div>
           </div>
-          <span className="hint" style={{ marginTop: -6 }}>
+          <span className="hint">
             {edit && 'Leave the duration empty to keep the current one. '}Up to 90 days.
             {seesPolicy && (
               <>
@@ -479,7 +479,7 @@ function CreateAccess(props: {
             <label htmlFor="acc-desc">Description (optional)</label>
             <input id="acc-desc" className="input" value={description} onChange={(e) => setDescription(e.target.value)} />
           </div>
-          <p className="small muted" style={{ margin: 0 }}>
+          <p className="small muted">
             <span className="mono">node:</span> and <span className="mono">tag:</span> apply to machines already in the network
             (a tag covers every machine with it, now and later). An identity like <span className="mono">agent:…</span> gets a
             single-use join key: the machine that joins with it only sees this target.

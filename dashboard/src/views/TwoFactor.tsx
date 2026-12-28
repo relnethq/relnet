@@ -1,8 +1,8 @@
-import { ShieldCheck, type LucideIcon } from 'lucide-react'
+import { Smartphone, type LucideIcon } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { encode } from 'uqr'
 import { api } from '../api'
-import { Modal } from '../components/ui'
+import { ICON, Modal } from '../components/ui'
 import { CommandBox } from './AddMachine'
 import { message } from './Auth'
 
@@ -17,7 +17,7 @@ export function TwoFactor({ on, onChanged }: { on: boolean; onChanged: () => voi
   return (
     <>
       <Method
-        icon={ShieldCheck}
+        icon={Smartphone}
         name="Two-factor authentication"
         detail={on ? 'On. Signing in asks for a code from your authenticator app.' : 'Off. Ask for a code from your phone when you sign in.'}
       >
@@ -38,7 +38,7 @@ export function Method({ icon: Icon, name, detail, children }: { icon: LucideIco
   return (
     <div className="method" role="group" aria-label={name}>
       <span className="avatar method-icon">
-        <Icon size={16} strokeWidth={1.75} aria-hidden="true" />
+        <Icon {...ICON} aria-hidden="true" />
       </span>
       <span className="cell-stack">
         <span className="cell-name">{name}</span>

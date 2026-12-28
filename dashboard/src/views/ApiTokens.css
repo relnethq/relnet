@@ -1,24 +1,15 @@
 /* API tokens and Server pages (Settings). Classes prefixed apitokens- / server-. */
-.apitokens-note { margin: 0 0 6px; }
-.apitokens-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.apitokens-avatar { background: var(--fill-selected); color: var(--fg-soft); }
-.apitokens-this { margin-left: 8px; vertical-align: 1px; }
+.apitokens-name { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+.apitokens-avatar { background: var(--fill-muted); color: var(--fg-soft); }
+.apitokens-this { margin-left: var(--s-2); vertical-align: 1px; }
 .apitokens-creator { overflow-wrap: anywhere; }
-.apitokens-expiry { display: flex; gap: 8px; }
+.apitokens-expiry { display: flex; gap: var(--s-2); }
 .apitokens-expiry > * { flex: 1; }
-
-.server-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; }
-.server-page .kv { grid-template-columns: 120px minmax(0, 1fr); align-items: center; }
-.server-page .kv dd { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.server-tbl .tbl-head, .server-tbl .tbl-row { padding-inline: 14px; }
-.server-tbl .tbl-row { min-height: 60px; }
-.server-inst { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; }
-.server-inst .tint { flex: none; }
-.server-url { display: flex; min-width: 0; max-width: 100%; }
-.server-url .copyable {
-  height: 34px; padding: 0 6px 0 12px; border-radius: var(--radius-sm); background: var(--fill-muted);
-  box-shadow: inset 0 0 0 1px var(--border); min-width: 0; gap: 10px;
-}
-.server-url-text { overflow-wrap: anywhere; min-width: 0; }
-.apitokens-label { color: var(--text-strong); font-weight: 500; font-size: 13px; }
+.apitokens-label { color: var(--fg); font-weight: 500; font-size: var(--fs); line-height: var(--lh); }
 .apitokens-secret { display: block; }
+
+.server-page .kv { align-items: center; }
+.server-page .kv dd { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.server-inst { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-0) var(--s-2); min-width: 0; }
+.server-inst .tint { flex: none; }
+.server-url-text { overflow-wrap: anywhere; min-width: 0; }

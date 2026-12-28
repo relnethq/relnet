@@ -3,7 +3,7 @@ import { api, installCommand, type AuthKey, type Machine, type Network } from '.
 import { ChevronRight, KeyRound, Plus, RotateCcwKey, Trash2 } from 'lucide-react'
 import { ApiError } from '../api'
 import { ask, errorText, notify } from '../components/dialogs'
-import { CopyButton, CountPill, Empty, Group, ListStatus, ListToolbar, Modal, PageHeader, RowMenu, SearchInput, type ListLoad } from '../components/ui'
+import { ICON, CopyButton, CountPill, Empty, Group, ListStatus, ListToolbar, Modal, PageHeader, RowMenu, SearchInput, type ListLoad } from '../components/ui'
 import { EmptyState } from '../components/EmptyState'
 import { dateOf, dateTimeOf, parseTags, rel } from '../util'
 import { DurationInput, ONE_HOUR, ttlOf } from '../components/Duration'
@@ -64,7 +64,7 @@ export function AuthKeys(props: {
         action={
           canWrite && (
             <button className="btn primary" onClick={() => props.setCreateOpen(true)}>
-              <Plus size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+              <Plus {...ICON} aria-hidden="true" />
               Create auth key
             </button>
           )
@@ -81,7 +81,7 @@ export function AuthKeys(props: {
           action={
             canWrite && (
               <button className="btn primary" onClick={() => props.setCreateOpen(true)}>
-                <Plus size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+                <Plus {...ICON} aria-hidden="true" />
                 Create auth key
               </button>
             )
@@ -116,11 +116,11 @@ export function AuthKeys(props: {
                       aria-label={`Details of ${k.description || k.id}`}
                       onClick={(e) => (e.stopPropagation(), setOpen(open === k.id ? undefined : k.id))}
                     >
-                      <ChevronRight size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" style={{ color: 'var(--fg-muted)', transform: open === k.id ? 'rotate(90deg)' : undefined }} />
+                      <ChevronRight {...ICON} aria-hidden="true" style={{ color: 'var(--fg-muted)', transform: open === k.id ? 'rotate(90deg)' : undefined }} />
                     </button>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                      <span className="avatar" style={{ background: 'var(--fill-muted)', color: 'var(--fg-soft)' }}>
-                        <KeyRound size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+                    <span className="row">
+                      <span className="avatar quiet">
+                        <KeyRound {...ICON} aria-hidden="true" />
                       </span>
                       <span className="cell-stack">
                         <span className="cell-name">{k.description || 'Untitled key'}</span>
@@ -211,7 +211,7 @@ function KeyDetails({ k, now, machines, onOpenMachine }: { k: AuthKey; now: numb
     ...(k.node_ttl ? [['Machines last', k.node_ttl] as [string, string]] : []),
   ]
   return (
-    <div style={{ padding: '16px 16px 18px 48px', borderBottom: '1px solid var(--border)', background: 'var(--fill-muted)' }}>
+    <div className="key-detail">
       <dl className="kv">
         {rows.map(([label, value]) => (
           <Fragment key={label}>
@@ -273,7 +273,7 @@ function CreateKey(props: { open: boolean; onClose: () => void; network: Network
       {key ? (
         <>
           <h2>Auth key created</h2>
-          <p className="small muted" style={{ margin: 0 }}>
+          <p className="small muted">
             It is shown only once. Run this on the machine you want to add, and paste the key when it asks:
           </p>
           <div className="secret">{cmd}</div>
@@ -286,13 +286,13 @@ function CreateKey(props: { open: boolean; onClose: () => void; network: Network
           </div>
         </>
       ) : (
-        <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <form className="stack" onSubmit={submit}>
           <h2>Add a machine to {props.network.name}</h2>
           <div className="field">
             <label htmlFor="ak-desc">Description</label>
             <input id="ak-desc" className="input" placeholder="Database servers" value={description} onChange={(e) => setDescription(e.target.value)} />
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
+          <div className="cols-2">
             <div className="field">
               <label htmlFor="ak-tags">Tags</label>
               <input id="ak-tags" className="input mono" placeholder="db, prod" value={tags} onChange={(e) => setTags(e.target.value)} />
@@ -368,11 +368,11 @@ function RotateKey({ k, network, onClose, onRotated }: { k: AuthKey; network: Ne
   const cmd = key ? installCommand() : ''
   const name = k.description || k.id
   return (
-    <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <form className="stack" onSubmit={submit}>
       <h2>{key ? 'Auth key rotated' : `Rotate ${name}`}</h2>
       {key ? (
         <>
-          <p className="small muted" style={{ margin: 0 }}>
+          <p className="small muted">
             The new key is shown only once. Update wherever the old one was stored{grace === '0s' ? '; the old key no longer works' : ''}.
             To add a machine with it, run this and paste the key when it asks:
           </p>
@@ -381,10 +381,10 @@ function RotateKey({ k, network, onClose, onRotated }: { k: AuthKey; network: Ne
         </>
       ) : (
         <>
-          <p className="small muted" style={{ margin: 0 }}>
+          <p className="small muted">
             Creates a new key with the same description, tags and options. Machines already registered are not affected.
           </p>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
+          <div className="cols-2">
             <div className="field">
               <label htmlFor="rot-grace">Old key</label>
               <Select id="rot-grace" value={grace} onChange={setGrace} options={GRACE} />

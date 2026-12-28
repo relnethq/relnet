@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { CircleArrowUp, ExternalLink, Plus, Search, Trash2 } from 'lucide-react'
 import { api, type Machine, type Network } from '../api'
 import { ask, errorText, notify } from '../components/dialogs'
-import { CountPill, Empty, Group, ListStatus, ListToolbar, PageHeader, RowMenu, type ListLoad } from '../components/ui'
+import { ICON, CountPill, Empty, Group, ListStatus, ListToolbar, PageHeader, RowMenu, type ListLoad } from '../components/ui'
 import { EmptyState } from '../components/EmptyState'
 import { isOnline, machineKind, machineUpdate, osInfo, rel, type MachineKind } from '../util'
 import { isExitPrefix } from './ExitNode'
@@ -77,19 +77,19 @@ export function Machines(props: {
             <>
               {canWrite && outdated.length > 0 && (
                 <button className="btn" onClick={() => void update(outdated)}>
-                  <CircleArrowUp size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+                  <CircleArrowUp {...ICON} aria-hidden="true" />
                   Update {outdated.length === 1 ? outdated[0].name : `${outdated.length} machines`}
                 </button>
               )}
               <button className="btn primary" onClick={props.onAdd}>
-                <Plus size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+                <Plus {...ICON} aria-hidden="true" />
                 Add machine
               </button>
             </>
           }
         >
             <div className="search wide">
-              <Search size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+              <Search {...ICON} aria-hidden="true" />
               <Autocomplete
                 type="search"
                 label="Search machines"
@@ -131,7 +131,7 @@ export function Machines(props: {
             title="No machines yet"
             action={
               <button className="btn primary" onClick={props.onAdd}>
-                <Plus size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+                <Plus {...ICON} aria-hidden="true" />
                 Add machine
               </button>
             }
@@ -157,7 +157,7 @@ export function Machines(props: {
                     const badges = statusBadges(m)
                     return (
                       <div key={m.id} className="tbl-row clickable machines-row" style={COLS} onClick={open}>
-                        <span className="cell-stack" style={{ gap: 5, padding: '12px 0' }}>
+                        <span className="cell-stack">
                           <button className="cell-link cell-name" onClick={(e) => (e.stopPropagation(), open())}>
                             {m.name}
                           </button>
@@ -188,7 +188,7 @@ export function Machines(props: {
                               <span className="small" style={{ color: 'var(--fg)' }}>
                                 {m.agent_version ?? '—'}
                                 {machineUpdate(m).label && (
-                                  <span className={`tint ${machineUpdate(m).busy ? 'indigo' : m.update?.state === 'failed' ? 'red' : 'amber'}`} style={{ marginLeft: 6 }} title={machineUpdate(m).why}>
+                                  <span className={`tint ${machineUpdate(m).busy ? 'indigo' : m.update?.state === 'failed' ? 'red' : 'amber'}`} title={machineUpdate(m).why}>
                                     {machineUpdate(m).label}
                                   </span>
                                 )}
@@ -201,7 +201,7 @@ export function Machines(props: {
                         </span>
                         <span>
                           {isOnline(m, now) ? (
-                            <span className="status" style={{ color: 'var(--success-fg)' }}>
+                            <span className="status ok">
                               Online
                             </span>
                           ) : (

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Check, Copy, History, Pencil, Play, Plus, Power, PowerOff, RefreshCw, Trash2, Webhook as WebhookIcon } from 'lucide-react'
 import { all, ApiError, net, req, type RelnetEvent } from '../api'
 import { ask } from '../components/dialogs'
-import { CountPill, Empty, Group, ListToolbar, Modal, PageHeader, RowMenu, SearchInput } from '../components/ui'
+import { ICON, CountPill, Empty, Group, ListToolbar, Modal, PageHeader, RowMenu, SearchInput } from '../components/ui'
 import { EmptyState } from '../components/EmptyState'
 import { useLoad } from '../hooks'
 import { rel } from '../util'
@@ -214,7 +214,7 @@ function WebhooksPage(props: ViewProps) {
         action={
           canWrite && (
             <button className="btn primary" onClick={() => setEditing('new')}>
-              <Plus size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+              <Plus {...ICON} aria-hidden="true" />
               Add webhook
             </button>
           )
@@ -235,13 +235,13 @@ function WebhooksPage(props: ViewProps) {
       </ListToolbar>
       <CountPill n={shown.length} one="webhook" many="webhooks" />
       {notice && (
-        <p className={notice.error ? 'error' : 'small muted'} role={notice.error ? 'alert' : 'status'} style={{ margin: '0 16px' }}>
+        <p className={notice.error ? 'error' : 'small muted'} role={notice.error ? 'alert' : 'status'}>
           {notice.text}
         </p>
       )}
 
       {error && data && (
-        <p className="error" role="alert" style={{ margin: '0 16px' }}>
+        <p className="error" role="alert">
           Could not refresh: {error}
         </p>
       )}
@@ -256,7 +256,7 @@ function WebhooksPage(props: ViewProps) {
           action={
             canWrite && (
               <button className="btn primary" onClick={() => setEditing('new')}>
-                <Plus size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+                <Plus {...ICON} aria-hidden="true" />
                 Add webhook
               </button>
             )
@@ -281,9 +281,9 @@ function WebhooksPage(props: ViewProps) {
                 <Group label={g.label} count={g.rows.length} />
                 {g.rows.map((h) => (
                   <div key={h.id} className="tbl-row" style={COLS}>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                      <span className="avatar" style={{ background: 'var(--fill-muted)', color: 'var(--fg-soft)' }}>
-                        <WebhookIcon size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+                    <span className="row">
+                      <span className="avatar quiet">
+                        <WebhookIcon {...ICON} aria-hidden="true" />
                       </span>
                       <span className="cell-stack" style={{ minWidth: 0 }}>
                         <span className="webhooks-url" title={h.url}>
@@ -311,7 +311,7 @@ function WebhooksPage(props: ViewProps) {
                       )}
                     </span>
                     <StatusCell h={h} now={now} auto={autoDisabled.has(h.id)} />
-                    <span className="small" style={{ color: 'var(--fg-muted)' }} title={new Date(h.created_at).toLocaleString()}>
+                    <span className="small muted" title={new Date(h.created_at).toLocaleString()}>
                       {rel(h.created_at, now)}
                     </span>
                     <RowMenu
@@ -445,7 +445,7 @@ function EditWebhook(props: { open: boolean; hook: Webhook | null; network: stri
       {created ? (
         <>
           <h2>Webhook created</h2>
-          <p className="small muted" style={{ margin: 0 }}>
+          <p className="small muted">
             This is its signing secret. It is shown only once: store it now.
           </p>
           <SecretBox text={created.secret} />
@@ -487,8 +487,8 @@ function EditWebhook(props: { open: boolean; hook: Webhook | null; network: stri
               onChange={(e) => setDescription(e.target.value)}
             />
           </div>
-          <fieldset style={{ border: 0, margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <legend className="section-label" style={{ marginBottom: 8 }}>
+          <fieldset className="webhooks-set">
+            <legend className="section-label">
               Events
             </legend>
             <label className="check">
@@ -513,7 +513,7 @@ function EditWebhook(props: { open: boolean; hook: Webhook | null; network: stri
                       {k.label}
                     </label>
                     {k.types.map((t) => (
-                      <label key={t} className="check" style={{ paddingLeft: 22 }}>
+                      <label key={t} className="check webhooks-sub">
                         <input type="checkbox" disabled={allTypes} checked={types.has(t)} onChange={(e) => flip(t, e.target.checked)} />
                         <code>{showType(t)}</code>
                       </label>
@@ -565,7 +565,7 @@ function SecretBox({ text }: { text: string }) {
     >
       <code>{text}</code>
       <span className="cmd-hint">
-        {copied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+        {copied ? <Check {...ICON} aria-hidden="true" /> : <Copy {...ICON} aria-hidden="true" />}
         {copied ? 'Copied' : 'Click to copy'}
       </span>
     </button>
@@ -646,7 +646,7 @@ function Deliveries(props: {
               <span className="small muted">The last 100 attempts, newest first. Failed events are retried, then the webhook is turned off after 24 h of failures.</span>
             </div>
             <button className="btn" onClick={reload} disabled={loading}>
-              <RefreshCw size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+              <RefreshCw {...ICON} aria-hidden="true" />
               Refresh
             </button>
           </div>
@@ -678,7 +678,7 @@ function Deliveries(props: {
                         {rel(d.created_at, props.now)}
                       </span>
                       <span className="cell-stack" style={{ minWidth: 0 }}>
-                        <span className="cell-name mono" style={{ fontSize: 12 }}>
+                        <span className="cell-name mono">
                           {type ? showType(type) : 'Event'}
                         </span>
                         <span className="cell-sub">{d.event_id}</span>
@@ -698,14 +698,14 @@ function Deliveries(props: {
             </div>
           )}
           {notice && (
-            <p className={notice.error ? 'error' : 'small muted'} role={notice.error ? 'alert' : 'status'} style={{ margin: 0 }}>
+            <p className={notice.error ? 'error' : 'small muted'} role={notice.error ? 'alert' : 'status'}>
               {notice.text}
             </p>
           )}
           <div className="dialog-actions">
             {props.admin && (
               <button className="btn" disabled={testing} onClick={() => void sendTest(h)}>
-                <Play size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+                <Play {...ICON} aria-hidden="true" />
                 Send test
               </button>
             )}

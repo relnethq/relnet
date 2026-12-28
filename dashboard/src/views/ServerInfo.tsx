@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ExternalLink, RefreshCw } from 'lucide-react'
 import { all, api, ApiError, req, type Release, type RelayStatus, type User } from '../api'
-import { Copyable, Empty, PageHeader } from '../components/ui'
+import { ICON, Switch, Copyable, Empty, PageHeader } from '../components/ui'
 import { releaseChanged, showUpdateCard } from '../components/UpdateCard'
 import { errorText, notify } from '../components/dialogs'
 import { useLoad } from '../hooks'
@@ -115,19 +115,19 @@ export function ServerInfo(props: ViewProps) {
         <ReleaseCard release={release.data} error={release.error} now={now} canUpdate={props.admin && !!me.data && !me.data.network_id} onChanged={() => { release.reload(); releaseChanged() }} />
 
         <section className="section" aria-labelledby="server-health">
-          <div className="server-card-head">
+          <div className="section-head">
             <h2 id="server-health">Health</h2>
             <button className="btn" onClick={refresh} disabled={hz.loading || inst.loading}>
-              <RefreshCw size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+              <RefreshCw {...ICON} aria-hidden="true" />
               Refresh
             </button>
           </div>
           {hz.error && !h ? (
-            <p className="small muted" style={{ margin: 0 }}>
+            <p className="small muted">
               {hz.error} Load balancers query it on the control server directly.
             </p>
           ) : !h ? (
-            <p className="small muted" style={{ margin: 0 }}>
+            <p className="small muted">
               Checking…
             </p>
           ) : (
@@ -152,13 +152,13 @@ export function ServerInfo(props: ViewProps) {
 
 
         <section className="section" aria-labelledby="server-api">
-          <div className="server-card-head">
+          <div className="section-head">
             <h2 id="server-api">API</h2>
           </div>
           <dl className="kv">
             <dt>Base URL</dt>
             <dd>
-              <span className="server-url">
+              <span className="value">
                 <Copyable text={base} label="base URL">
                   <span className="code server-url-text">{base}</span>
                 </Copyable>
@@ -168,7 +168,7 @@ export function ServerInfo(props: ViewProps) {
             <dd>
               <a href="/v1/openapi.yaml" target="_blank" rel="noreferrer">
                 OpenAPI document (openapi.yaml){' '}
-                <ExternalLink size={12} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" style={{ verticalAlign: -1 }} />
+                <ExternalLink {...ICON} aria-hidden="true" style={{ verticalAlign: -3 }} />
               </a>
             </dd>
             <dt>This browser</dt>
@@ -186,17 +186,17 @@ export function ServerInfo(props: ViewProps) {
               )}
             </dd>
           </dl>
-          <p className="small muted" style={{ margin: 0 }}>
+          <p className="small muted">
             Authenticate with <span className="code soft">Authorization: Bearer rlt_…</span>; manage tokens in Settings, API tokens.
           </p>
         </section>
 
         <section className="section" aria-labelledby="server-instances">
-          <div className="server-card-head">
+          <div className="section-head">
             <h2 id="server-instances">Control instances</h2>
             {inst.data && <span className="small muted">{`${instances.length} ${instances.length === 1 ? 'instance' : 'instances'}`}</span>}
           </div>
-          <p className="small muted" style={{ margin: 0 }}>
+          <p className="small muted">
             Instances sharing the database, seen in the last minute. The leader runs the sweeper and webhooks. With SQLite there is exactly one.
           </p>
           {inst.error && !inst.data ? (
@@ -239,10 +239,10 @@ export function ServerInfo(props: ViewProps) {
                       )}
                       {i.capabilities && !i.capabilities.includes('relay_mesh') && <span className="cell-sub">No relay mesh</span>}
                     </span>
-                    <span className="small" style={{ color: 'var(--fg-muted)' }}>
+                    <span className="small muted">
                       {rel(i.started_at, now)}
                     </span>
-                    <span className="small" style={{ color: 'var(--fg-muted)' }}>
+                    <span className="small muted">
                       {rel(i.seen_at, now)}
                     </span>
                     <span>{i.leader ? <span className="tint indigo">Leader</span> : <span className="tint gray">Follower</span>}</span>
@@ -275,7 +275,7 @@ function ReleaseCard({ release: r, error, now, canUpdate, onChanged }: { release
   }
   return (
     <section className="section" aria-labelledby="server-release">
-      <div className="server-card-head">
+      <div className="section-head">
         <h2 id="server-release">Updates</h2>
         {r?.update_available &&
           (canUpdate ? (
@@ -287,11 +287,11 @@ function ReleaseCard({ release: r, error, now, canUpdate, onChanged }: { release
           ))}
       </div>
       {error && !r ? (
-        <p className="small muted" style={{ margin: 0 }}>
+        <p className="small muted">
           {error}
         </p>
       ) : !r ? (
-        <p className="small muted" style={{ margin: 0 }}>
+        <p className="small muted">
           Checking…
         </p>
       ) : (
@@ -305,7 +305,7 @@ function ReleaseCard({ release: r, error, now, canUpdate, onChanged }: { release
                 r.url ? (
                   <a href={r.url} target="_blank" rel="noreferrer" className="mono">
                     {r.latest}{' '}
-                    <ExternalLink size={12} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" style={{ verticalAlign: -1 }} />
+                    <ExternalLink {...ICON} aria-hidden="true" style={{ verticalAlign: -3 }} />
                   </a>
                 ) : (
                   <span className="mono">{r.latest}</span>
@@ -317,18 +317,18 @@ function ReleaseCard({ release: r, error, now, canUpdate, onChanged }: { release
             <dt>Checked</dt>
             <dd>{r.checked_at ? <span title={r.checked_at}>{rel(r.checked_at, now)}</span> : <span className="muted">Never</span>}</dd>
           </dl>
-          {r.error && r.enabled && <p className="small muted" style={{ margin: 0 }}>Last check failed: {r.error}</p>}
-          <label className="check">
-            <input type="checkbox" checked={r.enabled} disabled={!canUpdate || !r.switchable || saving} onChange={(e) => void search(e.target.checked)} />
-            Look for new versions
-          </label>
-          <p className="small muted" style={{ margin: 0 }}>
+          {r.error && r.enabled && <p className="small muted">Last check failed: {r.error}</p>}
+          <div className="section-head">
+            <span id="server-look">Look for new versions</span>
+            <Switch label="server-look" on={r.enabled} disabled={!canUpdate || !r.switchable || saving} onChange={(on) => void search(on)} />
+          </div>
+          <p className="small muted">
             {r.enabled || r.switchable
               ? 'Asks for the latest release once an hour. It sends this server\'s version, nothing about your network.'
               : `It cannot be turned on from here: ${r.error ?? 'not configured'}.`}
           </p>
           {r.enabled && !r.error && !r.update_available && r.latest && (
-            <p className="small muted" style={{ margin: 0 }}>
+            <p className="small muted">
               Up to date. Machines running an older release show “Update” in Machines.
             </p>
           )}
@@ -343,11 +343,11 @@ function RelayCard({ relay, error, now }: { relay: RelayStatus | undefined; erro
   const links = (relay?.instances ?? []).flatMap((i) => i.links.map((l) => ({ from: i.id, ...l })))
   return (
     <section className="section" aria-labelledby="server-relay">
-      <div className="server-card-head">
+      <div className="section-head">
         <h2 id="server-relay">Relay</h2>
         {relay && (relay.mode === 'mesh' ? <span className="tint indigo">Mesh</span> : <span className="tint amber">Through the leader</span>)}
       </div>
-      <p className="small muted" style={{ margin: 0 }}>
+      <p className="small muted">
         {!relay
           ? 'Agents that cannot reach each other directly send their traffic through the control server.'
           : relay.mode === 'mesh'

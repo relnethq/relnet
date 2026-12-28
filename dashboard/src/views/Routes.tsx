@@ -3,7 +3,7 @@ import { Check, CheckCheck, ExternalLink, Undo2, Users } from 'lucide-react'
 import { all, ApiError, net, req, type Machine, type Route } from '../api'
 import { useLoad } from '../hooks'
 import { ask } from '../components/dialogs'
-import { CountPill, Empty, Group, ListToolbar, PageHeader, RowMenu, SearchInput } from '../components/ui'
+import { ICON, CountPill, Empty, Group, ListToolbar, PageHeader, RowMenu, SearchInput } from '../components/ui'
 import { EmptyState } from '../components/EmptyState'
 import { useCan } from '../permissions'
 import { rel } from '../util'
@@ -196,7 +196,7 @@ export function Routes(props: ViewProps) {
         action={
           canWrite && (
             <button className="btn primary" disabled={busy || pending.length === 0} onClick={approveAll}>
-              <CheckCheck size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+              <CheckCheck {...ICON} aria-hidden="true" />
               Approve all pending
             </button>
           )
@@ -351,7 +351,7 @@ function RouteRow(props: {
           <span className="cell-name mono">{r.prefix}</span>
         )}
         {(lanIngress || (!exit && snatLabel(props.machine))) && (
-          <span className="tags" style={{ marginTop: 3 }}>
+          <span className="tags">
             {lanIngress && (
               <span className="tint indigo" title="Machines on this LAN may open connections to mesh machines, where the ACL allows it">
                 LAN ingress
@@ -420,18 +420,18 @@ function RouteStatus({ r, exit }: { r: Route; exit: boolean }) {
   if (!r.approved) return <span className="tint amber">Awaiting approval</span>
   if (r.primary)
     return (
-      <span className="status" style={{ color: 'var(--success-fg)' }} title={exit ? 'Approved and online: offered to clients' : 'Serves this prefix now'}>
+      <span className="status ok" title={exit ? 'Approved and online: offered to clients' : 'Serves this prefix now'}>
         {exit ? 'Approved · serving' : 'Approved · primary'}
       </span>
     )
   if (!r.online)
     return (
-      <span className="status" style={{ color: 'var(--fg-muted)' }} title="Approved, but the machine is offline">
+      <span className="status muted" title="Approved, but the machine is offline">
         Approved · offline
       </span>
     )
   return (
-    <span className="status" style={{ color: 'var(--warning-fg)' }} title="Approved; takes over if the primary router goes away">
+    <span className="status warn" title="Approved; takes over if the primary router goes away">
       Approved · standby
     </span>
   )

@@ -1,3 +1,4 @@
+import { ICON } from './ui'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { Check, ChevronDown } from 'lucide-react'
 
@@ -172,7 +173,7 @@ export function Select<T extends string>(props: {
         onKeyDown={onKey}
       >
         <span className={`select-value${selected ? '' : ' muted'}`}>{selected ? (selected.short ?? selected.label) : (props.placeholder ?? 'Choose…')}</span>
-        <ChevronDown size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" className="select-chevron" />
+        <ChevronDown {...ICON} aria-hidden="true" className="select-chevron" />
       </button>
       {open && (
         <div ref={list} id={listId} className="menu select-list" role="listbox" aria-label={props.label} style={pos}>
@@ -190,7 +191,7 @@ export function Select<T extends string>(props: {
               onClick={() => pick(i)}
             >
               <span className="select-option-label">{o.label}</span>
-              {o.value === value && <Check size={14} strokeWidth={2} aria-hidden="true" className="select-check" />}
+              {o.value === value && <Check {...ICON} aria-hidden="true" className="select-check" />}
             </div>
           ))}
         </div>

@@ -247,7 +247,7 @@ export function Activity({ network, events, live, now }: { network: Network; eve
       <ListToolbar
         action={
           <span className="live" title={live ? 'New events appear as they happen' : 'Connecting to the server'}>
-            <span className="dot" style={{ width: 6, height: 6, background: live ? 'var(--success-solid)' : 'var(--fg-muted)' }} />
+            <span className="dot" style={{ background: live ? 'var(--success-solid)' : 'var(--fg-muted)' }} />
             {live ? 'Live' : 'Connecting…'}
           </span>
         }
@@ -267,8 +267,8 @@ export function Activity({ network, events, live, now }: { network: Network; eve
         <div className="event-list">
           {shown.map((e) => (
             <div key={e.id} className="event">
-              <span className="dot" style={{ marginTop: 5, background: EVENT_COLOR[e.type] ?? 'var(--fg-soft)' }} />
-              <span className="cell-stack" style={{ gap: 3 }}>
+              <span className="dot" style={{ background: EVENT_COLOR[e.type] ?? 'var(--fg-soft)' }} />
+              <span className="cell-stack">
                 <span className="mono small soft">{typeLabel(e.type)}</span>
                 <span style={{ color: ALARMING.has(e.type) ? 'var(--danger-fg)' : 'var(--fg)' }}>{describe(e)}</span>
               </span>

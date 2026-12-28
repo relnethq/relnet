@@ -2,7 +2,7 @@ import { Circle, CircleCheck, Eye, EyeOff, KeyRound } from 'lucide-react'
 import { useState } from 'react'
 import { api, type MySession, type User } from '../api'
 import { ask, errorText, notify } from '../components/dialogs'
-import { Empty, Modal, PageHeader } from '../components/ui'
+import { ICON, Empty, Modal, PageHeader } from '../components/ui'
 import { useLoad } from '../hooks'
 import { dateOf, dateTimeOf, rel } from '../util'
 import { message } from './Auth'
@@ -67,7 +67,7 @@ function Sessions({ now }: { now: number }) {
 
   return (
     <section className="section" aria-labelledby="acc-sessions">
-      <div className="account-head">
+      <div className="section-head">
         <h2 id="acc-sessions">Sessions</h2>
         {others.length > 0 && (
           <button className="btn" onClick={() => void end('Sign out everywhere else?', 'Every session but this one ends.', api.endOtherSessions)}>
@@ -110,7 +110,7 @@ function SignInMethods({ user, onSignOut, onChanged }: { user: User; onSignOut: 
   return (
     <section className="section" aria-labelledby="acc-signin">
       <h2 id="acc-signin">Sign-in methods</h2>
-      <div className="methods">
+      <div>
         <Method icon={KeyRound} name="Password" detail={`Sign in with ${user.email} and a password.`}>
           <button className="btn" onClick={() => setOpen(true)}>
             Change password
@@ -163,7 +163,7 @@ function ChangePassword({ email, onClose, onSignOut }: { email: string; onClose:
         <label htmlFor="acc-new">New password</label>
         <PasswordInput id="acc-new" autoComplete="new-password" describedBy="acc-rule" value={next} onChange={setNext} />
         <span id="acc-rule" className={`hint password-rule${long ? ' met' : ''}`}>
-          <Mark size={14} strokeWidth={1.75} aria-hidden="true" />
+          <Mark {...ICON} aria-hidden="true" />
           At least {MIN_PASSWORD} characters
         </span>
       </div>
@@ -208,7 +208,7 @@ function PasswordInput(props: {
         onChange={(e) => props.onChange(e.target.value)}
       />
       <button type="button" className="icon-btn" aria-label={shown ? 'Hide password' : 'Show password'} aria-controls={props.id} onClick={() => setShown(!shown)}>
-        <Icon size={16} strokeWidth={1.75} aria-hidden="true" />
+        <Icon {...ICON} aria-hidden="true" />
       </button>
     </div>
   )

@@ -1,15 +1,15 @@
-.account-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .account-sessions { list-style: none; margin: 0; padding: 0; }
-.account-sessions li { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; padding: 8px 0; }
-.methods { border: 1px solid var(--border); border-radius: var(--radius-lg); }
-.method { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 16px; }
+.account-sessions li { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); min-height: 56px; padding: var(--s-2) 0; }
+.account-sessions li + li { border-top: 1px solid var(--border); }
+.method { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); min-height: 56px; padding: var(--s-2) 0; }
 .method + .method { border-top: 1px solid var(--border); }
 .method .cell-stack { flex: 1 1 200px; }
 .method-icon { color: var(--fg-muted); }
 .password-input { position: relative; display: flex; }
-.password-input .input { flex: 1; padding-right: 44px; }
-.password-input .icon-btn { position: absolute; right: 5px; top: 5px; }
-.password-rule { display: flex; align-items: center; gap: 6px; }
+.password-input .input { flex: 1; padding-right: var(--h-lg); }
+/* Sits inside the field with the same 4px all round */
+.password-input .icon-btn { position: absolute; right: var(--s-1); top: var(--s-1); bottom: var(--s-1); height: auto; border-radius: var(--radius-in); }
+.password-rule { display: flex; align-items: center; gap: var(--s-2); }
 .password-rule.met { color: var(--success-fg); }
-.totp-qr { width: 200px; height: 200px; align-self: center; border-radius: var(--radius-md); }
+.totp-qr { width: 200px; height: 200px; align-self: center; border-radius: var(--radius); }
 .totp-secret { color: var(--fg); overflow-wrap: anywhere; }

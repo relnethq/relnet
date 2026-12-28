@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Check, Copy, KeySquare, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { all, ApiError, auth, req, UNAUTHORIZED, type Network, type User } from '../api'
 import { ask, notify } from '../components/dialogs'
-import { CopyButton, CountPill, Empty, Group, ListToolbar, Modal, PageHeader, RowMenu, SearchInput } from '../components/ui'
+import { ICON, CopyButton, CountPill, Empty, Group, ListToolbar, Modal, PageHeader, RowMenu, SearchInput } from '../components/ui'
 import { EmptyState } from '../components/EmptyState'
 import { useLoad } from '../hooks'
 import { rel } from '../util'
@@ -135,7 +135,7 @@ export function ApiTokens(props: ViewProps) {
       <ListToolbar
         action={
           <button className="btn primary" onClick={() => setCreateOpen(true)}>
-            <Plus size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+            <Plus {...ICON} aria-hidden="true" />
             Create token
           </button>
         }
@@ -172,7 +172,7 @@ export function ApiTokens(props: ViewProps) {
           title="No API tokens yet"
           action={
             <button className="btn primary" onClick={() => setCreateOpen(true)}>
-              <Plus size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+              <Plus {...ICON} aria-hidden="true" />
               Create token
             </button>
           }
@@ -202,7 +202,7 @@ export function ApiTokens(props: ViewProps) {
                     <div key={t.id} className="tbl-row" style={COLS}>
                       <span className="apitokens-name">
                         <span className="avatar apitokens-avatar">
-                          <KeySquare size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+                          <KeySquare {...ICON} aria-hidden="true" />
                         </span>
                         <span className="cell-stack">
                           <span className="cell-name">
@@ -225,13 +225,13 @@ export function ApiTokens(props: ViewProps) {
                       <span className="small soft apitokens-creator" title={creator(t)}>
                         {creator(t) || <span className="muted">Unknown</span>}
                       </span>
-                      <span className="small" style={{ color: 'var(--fg-muted)' }}>
+                      <span className="small muted">
                         {rel(t.last_used_at, now)}
                       </span>
-                      <span className="small" style={{ color: expired ? 'var(--fg-muted)' : 'var(--fg-muted)' }}>
+                      <span className="small muted">
                         {t.expires_at === null ? 'Never' : expired ? `Expired ${rel(t.expires_at, now)}` : rel(t.expires_at, now)}
                       </span>
-                      <span style={{ textAlign: 'right' }}>
+                      <span className="row end">
                         <RowMenu
                           label={`Actions for ${t.description || t.id}`}
                           actions={[
@@ -298,7 +298,7 @@ function SecretOnce({ title, token, lead, onDone }: { title: string; token: stri
         >
           <code>{curl}</code>
           <span className="cmd-hint">
-            {copied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+            {copied ? <Check {...ICON} aria-hidden="true" /> : <Copy {...ICON} aria-hidden="true" />}
             {copied ? 'Copied' : 'Click to copy'}
           </span>
         </button>

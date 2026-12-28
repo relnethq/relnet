@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Copy, Check } from 'lucide-react'
 import { api, installCommand, type Network, type User } from '../api'
-import { Modal } from '../components/ui'
+import { ICON, Modal } from '../components/ui'
 import { parseTags } from '../util'
 import { machineNameError, shellQuote } from '../shell'
 import { useCan } from '../permissions'
@@ -216,7 +216,7 @@ export function CommandBox({ text, disabled }: { text: string; disabled: boolean
     >
       <code>{text}</code>
       <span className="cmd-hint">
-        {copied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+        {copied ? <Check {...ICON} aria-hidden="true" /> : <Copy {...ICON} aria-hidden="true" />}
         {disabled ? 'Generate the key to copy' : copied ? 'Copied' : 'Click to copy'}
       </span>
     </button>

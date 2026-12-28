@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import { AlertTriangle, CheckCircle2, Eye, FileDiff, Pencil, FileInput, RotateCcw, Save, ShieldCheck, Sparkles, X, XCircle } from 'lucide-react'
 import { ApiError, net, req, request } from '../api'
 import { ask } from '../components/dialogs'
-import { CopyButton, CountPill, Empty, ListToolbar, PageHeader, RowMenu } from '../components/ui'
+import { ICON, CopyButton, CountPill, Empty, ListToolbar, PageHeader, RowMenu } from '../components/ui'
 import { useLoad } from '../hooks'
 import { useCan } from '../permissions'
 import { rel } from '../util'
@@ -62,7 +62,6 @@ interface AclValidation {
   warnings?: Warning[]
 }
 
-const ICON14 = { size: 14, strokeWidth: 1.75, absoluteStrokeWidth: true } as const
 const LINE_H = 20
 
 const TEMPLATE = `{
@@ -620,8 +619,8 @@ export function Policy(props: ViewProps) {
       />
 
       {network.policy === 'open' && (
-        <div className="policy-banner" role="note">
-          <AlertTriangle {...ICON14} aria-hidden="true" />
+        <div className="notice warn policy-banner" role="note">
+          <AlertTriangle {...ICON} aria-hidden="true" />
           <span>
             <strong>Rules are not enforced.</strong> {network.name} is an open network, so every machine already reaches every
             other. Rules are stored and tested, and apply once the network's policy is <em>grants</em>. Members and tag owners
@@ -636,13 +635,13 @@ export function Policy(props: ViewProps) {
             <>
               {canWrite && viewing.acl && (
                 <button className="btn" onClick={() => openInEditor(viewing.acl!)}>
-                  <FileInput {...ICON14} aria-hidden="true" />
+                  <FileInput {...ICON} aria-hidden="true" />
                   Open in editor
                 </button>
               )}
               {canWrite && current && viewing.version !== current.version && (
                 <button className="btn primary" disabled={!!busy} onClick={() => void rollback(viewing.version, testsOf(viewing.acl?.document))}>
-                  <RotateCcw {...ICON14} aria-hidden="true" />
+                  <RotateCcw {...ICON} aria-hidden="true" />
                   {busy === 'rollback' ? 'Rolling back…' : `Roll back to v${viewing.version}`}
                 </button>
               )}
@@ -655,12 +654,12 @@ export function Policy(props: ViewProps) {
                 </button>
               )}
               <button className="btn" disabled={loading || !!busy} onClick={() => void validate()} title="Validate (⌘↵)">
-                <ShieldCheck {...ICON14} aria-hidden="true" />
+                <ShieldCheck {...ICON} aria-hidden="true" />
                 {busy === 'validate' ? 'Validating…' : 'Validate'}
               </button>
               {canWrite && (
                 <button className="btn primary" disabled={loading || !dirty || stale || !!busy} onClick={() => void save()} title="Save (⌘S)">
-                  <Save {...ICON14} aria-hidden="true" />
+                  <Save {...ICON} aria-hidden="true" />
                   {busy === 'save' ? 'Saving…' : 'Save'}
                 </button>
               )}
@@ -695,8 +694,8 @@ export function Policy(props: ViewProps) {
       <div className="policy-layout">
         <div className="policy-main">
           {stale && dirty && !viewing && (
-            <div className="policy-banner danger" role="alert">
-              <AlertTriangle {...ICON14} aria-hidden="true" />
+            <div className="notice danger policy-banner" role="alert">
+              <AlertTriangle {...ICON} aria-hidden="true" />
               <span>
                 Someone else saved <strong>v{current!.version}</strong> ({author(current!.author)}) while you were editing v
                 {base!.version}. Saving would overwrite it, so it is blocked. Copy your changes, then load the latest version.
@@ -733,7 +732,7 @@ export function Policy(props: ViewProps) {
               {canWrite && (
                 <div>
                   <button className="btn primary" onClick={() => setDraft(TEMPLATE)}>
-                    <Sparkles {...ICON14} aria-hidden="true" />
+                    <Sparkles {...ICON} aria-hidden="true" />
                     Start from a template
                   </button>
                 </div>
@@ -744,12 +743,12 @@ export function Policy(props: ViewProps) {
           {!loading && !viewing?.error && (
             <div className="policy-tabs" role="tablist" aria-label="Editor mode">
               <button role="tab" aria-selected={tab === 'edit'} className={`policy-tab${tab === 'edit' ? ' on' : ''}`} onClick={() => setTab('edit')}>
-                {viewing || !canWrite ? <Eye {...ICON14} aria-hidden="true" /> : <Pencil {...ICON14} aria-hidden="true" />}
+                {viewing || !canWrite ? <Eye {...ICON} aria-hidden="true" /> : <Pencil {...ICON} aria-hidden="true" />}
                 {viewing ? `View v${viewing.version}` : canWrite ? 'Edit file' : 'View file'}
               </button>
               {(canWrite || viewing) && (
                 <button role="tab" aria-selected={tab === 'diff'} className={`policy-tab${tab === 'diff' ? ' on' : ''}`} onClick={() => setTab('diff')}>
-                  <FileDiff {...ICON14} aria-hidden="true" />
+                  <FileDiff {...ICON} aria-hidden="true" />
                   Preview changes
                   {!viewing && dirty && <span className="policy-tab-dot" aria-label="unsaved changes" />}
                 </button>
@@ -924,7 +923,7 @@ function ResultCard(props: {
   const r = props.result
   const close = (
     <button className="icon-btn policy-close" aria-label="Dismiss result" onClick={props.onClose}>
-      <X {...ICON14} aria-hidden="true" />
+      <X {...ICON} aria-hidden="true" />
     </button>
   )
 
@@ -978,9 +977,9 @@ function ResultCard(props: {
             return (
               <button key={t.index} className="policy-problem" onClick={() => props.onJump(`tests[${t.index}]`)}>
                 {t.passed ? (
-                  <CheckCircle2 {...ICON14} color="var(--success-solid)" aria-label="Passed" />
+                  <CheckCircle2 {...ICON} color="var(--success-solid)" aria-label="Passed" />
                 ) : (
-                  <XCircle {...ICON14} color="var(--danger-solid)" aria-label="Failed" />
+                  <XCircle {...ICON} color="var(--danger-solid)" aria-label="Failed" />
                 )}
                 <code>tests[{t.index}]</code>
                 {test ? (
@@ -1021,7 +1020,7 @@ function ResultCard(props: {
 
       {warnings.map((w, i) => (
         <p key={i} className="policy-warning">
-          <AlertTriangle {...ICON14} aria-hidden="true" />
+          <AlertTriangle {...ICON} aria-hidden="true" />
           {w.message}
           {WARNING_HINT[w.code] && <span className="muted"> {WARNING_HINT[w.code]}</span>}
         </p>

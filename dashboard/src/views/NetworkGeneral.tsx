@@ -116,7 +116,7 @@ export function NetworkGeneral(props: ViewProps) {
     <div className="view">
       <PageHeader title="General" description={`Name, access policy, key lifetimes and IPv6 of ${name}.`} />
       {error && (
-        <p className="error" role="alert" style={{ margin: '0 16px 12px' }}>
+        <p className="error" role="alert">
           Couldn't refresh: {error}
         </p>
       )}
@@ -253,10 +253,10 @@ function PolicyCard({ network, onSaved }: { network: NetworkFull; onSaved: () =>
   return (
     <form className="section" aria-labelledby="gen-policy" onSubmit={save}>
       <h2 id="gen-policy">Access policy</h2>
-      <p className="small muted general-lead">Decides who can reach whom inside this network. The change reaches every machine at once.</p>
+      <p className="small muted">Decides who can reach whom inside this network. The change reaches every machine at once.</p>
       <PolicyChoice name="gen-policy" value={value} current={network.policy} disabled={busy || !canSwitch} onChange={(p) => setDraft(p === network.policy ? null : p)} />
       {dirty && (
-        <p className="general-note">
+        <p className="notice warn general-note">
           {value === 'open'
             ? 'Opening the network ignores ACL rules and grants for regular machines. Use it as a last resort if a bad ACL locked machines out.'
             : 'Before switching, make sure ACL rules or access grants cover the connections you need; everything else stops working.'}
@@ -273,7 +273,7 @@ function PolicyCard({ network, onSaved }: { network: NetworkFull; onSaved: () =>
 
 function SaveBar(props: { dirty: boolean; busy: boolean; ok: boolean; error?: string; invalid?: boolean; onReset: () => void }) {
   return (
-    <div className="general-savebar">
+    <div className="row wrap">
       <button className="btn primary" disabled={!props.dirty || props.busy || props.invalid}>
         {props.busy ? 'Saving…' : 'Save changes'}
       </button>
@@ -367,7 +367,7 @@ function KeysCard({ network, onSaved }: { network: NetworkFull; onSaved: () => v
   return (
     <form className="section" aria-labelledby="gen-keys" onSubmit={save} noValidate>
       <h2 id="gen-keys">Key expiry</h2>
-      <p className="small muted general-lead">
+      <p className="small muted">
         How long a machine's key lasts before it must be rotated or renewed. Changing an expiry recomputes it for every machine in the network.
       </p>
       {KEY_FIELDS.map((k) => (
@@ -384,13 +384,13 @@ function KeysCard({ network, onSaved }: { network: NetworkFull; onSaved: () => v
         />
       ))}
       {expiryShortened && (
-        <p className="general-note">
+        <p className="notice warn general-note">
           A shorter expiry counts from each machine's last key rotation or renewal: machines whose key is already older than the new value
           expire as soon as you save and drop out of the network until they are renewed.
         </p>
       )}
       {expiryTurnedOn && (
-        <p className="general-note">
+        <p className="notice warn general-note">
           Turning expiry on doesn't lock anyone out at once: machines that had no expiry get at least 7 more days.
         </p>
       )}
@@ -420,7 +420,7 @@ function DurationField(props: {
   return (
     <div className="field general-duration">
       <label htmlFor={props.id}>{props.title}</label>
-      <div className="general-inline">
+      <div className="row wrap">
         <Select
           id={props.id}
           value={selected}
@@ -490,11 +490,11 @@ function Ipv6Card({ network, onSaved }: { network: NetworkFull; onSaved: () => v
     <form className="section" aria-labelledby="gen-ipv6" onSubmit={save}>
       <h2 id="gen-ipv6">
         IPv6{' '}
-        <span className={`tint ${on ? 'green' : 'gray'}`} style={{ marginLeft: 6 }}>
+        <span className={`tint ${on ? 'green' : 'gray'}`}>
           {on ? 'On' : 'Off'}
         </span>
       </h2>
-      <p className="small muted general-lead">
+      <p className="small muted">
         Gives the network a private IPv6 range and every machine an IPv6 address next to its IPv4 one, with AAAA records. Rules apply to both.
         Only agents with IPv6 support get it.
       </p>
@@ -510,7 +510,7 @@ function Ipv6Card({ network, onSaved }: { network: NetworkFull; onSaved: () => v
         IPv6 inside the mesh
       </label>
       {dirty && value && (
-        <p className="general-note">Every machine's network map changes at once. Exit nodes with global IPv6 can then also offer ::/0.</p>
+        <p className="notice warn general-note">Every machine's network map changes at once. Exit nodes with global IPv6 can then also offer ::/0.</p>
       )}
       <SaveBar dirty={dirty} busy={busy} ok={ok} error={error} onReset={() => setDraft(null)} />
     </form>
@@ -551,7 +551,7 @@ function DangerZone({ network, onDeleted }: { network: NetworkFull; onDeleted: (
     <div className="section">
       <h2>Danger zone</h2>
       <div className="danger-zone">
-        <div className="cell-stack" style={{ gap: 2 }}>
+        <div className="cell-stack">
           <span style={{ fontWeight: 500, color: 'var(--fg)' }}>Delete network</span>
           <span className="small muted">Removes {network.name} and everything in it: machines, grants, auth keys, ACL and DNS. It can't be undone.</span>
         </div>
@@ -585,7 +585,7 @@ function DangerZone({ network, onDeleted }: { network: NetworkFull; onDeleted: (
             <button type="button" className="btn" onClick={close}>
               Cancel
             </button>
-            <button className="btn general-delete" disabled={busy || typed !== network.name}>
+            <button className="btn danger-solid" disabled={busy || typed !== network.name}>
               {busy ? 'Deleting…' : 'Delete network'}
             </button>
           </div>

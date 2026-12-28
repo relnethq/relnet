@@ -1,47 +1,24 @@
 /* DNS page: own classes, all prefixed dns- */
-.dns-page { display: flex; flex-direction: column; max-width: 760px; padding-bottom: 32px; }
-.dns-section { display: flex; flex-direction: column; gap: 14px; padding: 26px 0; }
-.dns-section:first-of-type { padding-top: 4px; }
-.dns-section-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; }
-.dns-section-head > div { flex: 1 1 320px; min-width: 0; }
-.dns-section-head .btn { flex: none; }
-.dns-section h2 { margin: 0 0 4px; font-size: 16px; line-height: 24px; font-weight: 600; color: var(--fg); }
-.dns-lead { margin: 0; color: var(--text-soft); font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
-.dns-value {
-  display: flex; align-items: center; min-height: var(--h-md); padding: 0 10px 0 14px; max-width: 440px;
-  background: var(--fill-muted); border: 1px solid color-mix(in srgb, var(--fg) 13%, transparent); border-radius: var(--radius-md);
-}
-.dns-value .copyable { width: 100%; justify-content: space-between; }
+.dns-lead { color: var(--fg-soft); font-size: var(--fs); line-height: var(--lh); overflow-wrap: anywhere; }
 .dns-value-text { color: var(--fg); overflow-wrap: anywhere; }
-.dns-flag { display: flex; align-items: center; gap: 12px; }
-.dns-state { display: inline-flex; align-items: center; gap: 7px; min-width: 44px; font-size: 14px; color: var(--fg-muted); }
-.dns-state::before { content: ''; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid currentColor; }
-.dns-state.on { color: var(--fg); }
-.dns-state.on::before { background: currentColor; }
-.dns-empty { margin: 0; font-size: 14px; color: var(--fg-muted); }
-.dns-notice {
-  margin: 0 0 20px; padding: 12px 16px; font-size: 14px; line-height: 1.5; color: var(--fg);
-  background: var(--fill-muted); border: 1px solid var(--border); border-radius: var(--radius-md);
-}
-.dns-message { margin: 0 0 16px; }
+.dns-empty { font-size: var(--fs); line-height: var(--lh); color: var(--fg-muted); }
+.dns-notice { font-size: var(--fs); line-height: var(--lh); }
 .dns-target {
-  all: unset; cursor: pointer; display: inline-flex; flex-direction: column; gap: 1px; min-width: 0; border-radius: 4px;
+  all: unset; cursor: pointer; display: inline-flex; flex-direction: column; gap: var(--s-0); min-width: 0; border-radius: var(--radius-in);
 }
 .dns-target:hover .cell-name { text-decoration: underline; text-underline-offset: 2px; }
-.dns-target:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.dns-target:focus-visible { box-shadow: var(--focus); }
 .dns-missing { color: var(--warning-fg); }
 .dns-suffix-input {
-  display: flex; align-items: stretch; height: var(--h-md); border-radius: var(--radius-md);
-  background: var(--fill-muted); border: 1px solid color-mix(in srgb, var(--fg) 13%, transparent); transition: border-color .15s, box-shadow .15s;
+  display: flex; align-items: stretch; height: var(--h); border-radius: var(--radius);
+  background: var(--surface); border: 1px solid var(--border-control); transition: border-color .15s, box-shadow .15s;
 }
-.dns-suffix-input:hover { border-color: color-mix(in srgb, var(--fg) 24%, transparent); }
+.dns-suffix-input:hover { border-color: var(--border-control-hover); }
 .dns-suffix-input:focus-within { border-color: var(--ring); box-shadow: 0 0 0 3px var(--ring-halo); }
-.dns-suffix-input .input { flex: 1; height: auto; border: 0; background: transparent; box-shadow: none; padding-right: 4px; }
+.dns-suffix-input .input { flex: 1; height: auto; border: 0; background: transparent; box-shadow: none; padding-right: var(--s-1); }
 .dns-suffix-input .input:focus { box-shadow: none; }
 .dns-suffix-input .dns-suffix {
-  display: inline-flex; align-items: center; padding: 0 14px 0 2px; font: 14px var(--font); color: var(--fg-muted);
+  display: inline-flex; align-items: center; padding-right: var(--s-3); font: var(--fs)/var(--lh) var(--font); color: var(--fg-muted);
 }
-.dns-errors { margin: 0; padding-left: 16px; }
+.dns-errors { margin: 0; padding-left: var(--s-4); }
 .dns-suffix-input:has(.input[aria-invalid='true']) { border-color: var(--danger-border); }
-.dns-section .tbl-row { border-bottom: 0; }
-.dns-section > div > .btn.danger { margin-left: -14px; }

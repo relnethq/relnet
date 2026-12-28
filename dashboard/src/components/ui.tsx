@@ -41,7 +41,7 @@ export function LoginGlyph() {
 
 export function Chevron({ dir = 'down' }: { dir?: 'down' | 'right' }) {
   const Icon = dir === 'down' ? ChevronDown : ChevronRight
-  return <Icon size={14} strokeWidth={1.75} absoluteStrokeWidth color="var(--fg-muted)" aria-hidden="true" />
+  return <Icon {...ICON} color="var(--fg-muted)" aria-hidden="true" />
 }
 
 export function Arrow() {
@@ -49,7 +49,7 @@ export function Arrow() {
 }
 
 export function CloseIcon() {
-  return <X size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+  return <X {...ICON} aria-hidden="true" />
 }
 
 export function Modal({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
@@ -103,9 +103,19 @@ export function Copyable({ text, label, children }: { text: string; label: strin
           setTimeout(() => setDone(false), 1500)
         }}
       >
-        {done ? <Check size={12} strokeWidth={2} aria-hidden="true" /> : <Copy size={12} strokeWidth={1.75} aria-hidden="true" />}
+        {done ? <Check {...ICON} aria-hidden="true" /> : <Copy {...ICON} aria-hidden="true" />}
       </button>
     </span>
+  )
+}
+
+/** An on/off setting that applies at once. `label` is the id of its title. */
+export function Switch(props: { on: boolean; onChange: (on: boolean) => void; label: string; disabled?: boolean }) {
+  return (
+    <button type="button" role="switch" className="switch" aria-checked={props.on} aria-labelledby={props.label} disabled={props.disabled} onClick={() => props.onChange(!props.on)}>
+      {props.on ? 'On' : 'Off'}
+      <span className="switch-track" aria-hidden="true" />
+    </button>
   )
 }
 
@@ -116,7 +126,7 @@ export function Empty({ children }: { children: ReactNode }) {
 /** Why something did not load, announced, with a way to try again. */
 export function LoadError({ error, onRetry }: { error: string; onRetry?: () => void }) {
   return (
-    <div className="load-error" role="alert">
+    <div className="notice danger load-error" role="alert">
       <span>{error}</span>
       {onRetry && (
         <button type="button" className="btn" onClick={onRetry}>
@@ -145,7 +155,7 @@ export function ListStatus({ load, what }: { load?: ListLoad; what: string }) {
 export function SearchInput(props: { value: string; onChange: (v: string) => void; placeholder: string; label: string }) {
   return (
     <div className="search">
-      <Search size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+      <Search {...ICON} aria-hidden="true" />
       <input
         className="input"
         type="search"
@@ -187,7 +197,9 @@ export function RowMenu({ label, actions }: { label: string; actions: MenuAction
   function toggle() {
     const r = ref.current?.querySelector('.menu-btn')?.getBoundingClientRect()
     if (!open && r) {
-      const height = actions.length * 34 + 14 // items + padding + border
+      // Items + padding + border; an item is as tall as every control (--h).
+      const item = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--h'))
+      const height = actions.length * item + 10
       const below = window.innerHeight - r.bottom - 8
       const up = below < height + 4 && r.top > below
       setPos({
@@ -240,7 +252,7 @@ export function RowMenu({ label, actions }: { label: string; actions: MenuAction
   return (
     <div className="menu-wrap" ref={ref} onClick={(e) => e.stopPropagation()}>
       <button ref={button} className="menu-btn" aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={toggle}>
-        <MoreHorizontal size={16} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+        <MoreHorizontal {...ICON} aria-hidden="true" />
       </button>
       {open && (
         <div ref={menu} className="menu row-menu" role="menu" aria-label={label} style={pos} onKeyDown={onMenuKey}>
@@ -257,7 +269,7 @@ export function RowMenu({ label, actions }: { label: string; actions: MenuAction
                 a.onSelect()
               }}
             >
-              <a.icon size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+              <a.icon {...ICON} aria-hidden="true" />
               {a.label}
             </button>
           ))}
@@ -307,5 +319,7 @@ export function ListToolbar(props: { children: ReactNode; action?: ReactNode }) 
 }
 
 export function CountPill({ n, one, many }: { n: number; one: string; many: string }) {
+  // Zero says nothing the empty page below does not.
+  if (n === 0) return null
   return <span className="count-pill">{`${n} ${n === 1 ? one : many}`}</span>
 }

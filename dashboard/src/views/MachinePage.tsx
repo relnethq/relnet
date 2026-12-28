@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { ArrowLeft, Pencil, RefreshCw, RotateCcwKey, Tag } from 'lucide-react'
 import { api, net, req, type Access, type Machine, type Network, type NodeRoutes, type RelnetEvent } from '../api'
 import { ask, errorText, notify } from '../components/dialogs'
-import { CopyButton, Copyable, Empty } from '../components/ui'
+import { ICON, CopyButton, Copyable, Empty } from '../components/ui'
 import { useCan } from '../permissions'
 import { putMachineRoutes, routesError } from './Routes'
 import { ExitNodeDialog, families, isExitPrefix } from './ExitNode'
@@ -10,7 +10,6 @@ import './Routes.css'
 import { ALARMING, describe, EVENT_COLOR } from './Activity'
 import { isOnline, left, machineKind, machineUpdate, osInfo, parseTags, rel, selects } from '../util'
 
-const ICON14 = { size: 14, strokeWidth: 1.75, absoluteStrokeWidth: true } as const
 
 /** Kept as an alias: the shared Machine type now carries the M4/M5 fields. */
 type MachineM5 = Machine
@@ -38,8 +37,8 @@ export function MachinePage(props: {
   const [error, setError] = useState<string>()
 
   const back = (
-    <button className="btn" style={{ border: 'none', paddingLeft: 8 }} onClick={props.onBack}>
-      <ArrowLeft {...ICON14} aria-hidden="true" />
+    <button className="btn" onClick={props.onBack}>
+      <ArrowLeft {...ICON} aria-hidden="true" />
       Machines
     </button>
   )
@@ -47,7 +46,7 @@ export function MachinePage(props: {
   if (!m) {
     return (
       <div className="view machine-page">
-        <div style={{ padding: '16px 8px 0' }}>{back}</div>
+        <div className="page-back">{back}</div>
         <Empty>{props.loading ? 'Loading…' : `This machine is no longer in ${network.name}. It was removed or expired.`}</Empty>
       </div>
     )
@@ -110,18 +109,18 @@ export function MachinePage(props: {
 
   return (
     <div className="view machine-page">
-      <div style={{ padding: '16px 8px 0' }}>{back}</div>
+      <div className="page-back">{back}</div>
 
-      <div className="page-head" style={{ paddingTop: 12 }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+      <div className="page-head">
+        <div className="stack tight">
+          <div className="row wrap">
             <h1>{m.name}</h1>
             {online ? (
-              <span className="status" style={{ color: 'var(--success-fg)' }}>
+              <span className="status ok">
                 Connected
               </span>
             ) : (
-              <span className="status" style={{ color: 'var(--fg-muted)' }}>
+              <span className="status muted">
                 Last seen {rel(m.last_seen_at, now)}
               </span>
             )}
@@ -136,13 +135,13 @@ export function MachinePage(props: {
           </div>
         </div>
         {canWrite && (
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div className="row">
             <button className="btn" onClick={() => startEdit('name')}>
-              <Pencil {...ICON14} aria-hidden="true" />
+              <Pencil {...ICON} aria-hidden="true" />
               Rename
             </button>
             <button className="btn" onClick={() => startEdit('tags')}>
-              <Tag {...ICON14} aria-hidden="true" />
+              <Tag {...ICON} aria-hidden="true" />
               Edit tags
             </button>
           </div>
@@ -150,14 +149,14 @@ export function MachinePage(props: {
       </div>
 
       {editing && canWrite && (
-        <form onSubmit={save} className="section" style={{ margin: '0 0 40px', maxWidth: 520 }}>
+        <form onSubmit={save} className="section machine-edit">
           <div className="field">
             <label htmlFor="edit-machine">{editing === 'name' ? 'New name' : 'Tags (comma separated)'}</label>
             <input id="edit-machine" className="input" autoFocus value={value} onChange={(e) => setValue(e.target.value)} />
           </div>
           {editing === 'name' && <span className="small muted">Its address becomes {value.trim() || '…'}.{network.dns_suffix}</span>}
           {error && <span className="error" role="alert">{error}</span>}
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div className="row">
             <button className="btn primary" disabled={busy}>
               Save
             </button>
@@ -186,12 +185,12 @@ export function MachinePage(props: {
             <Row k="relnet version">
               {m.agent_version ?? <span className="muted">Not reported</span>}
               {update.label && (
-                <span className={`tint ${update.busy ? 'indigo' : m.update?.state === 'failed' ? 'red' : 'amber'}`} style={{ marginLeft: 8 }}>
+                <span className={`tint ${update.busy ? 'indigo' : m.update?.state === 'failed' ? 'red' : 'amber'}`}>
                   {update.label}
                 </span>
               )}
               {update.possible && canWrite && (
-                <button type="button" className="btn" style={{ marginLeft: 8 }} onClick={() => void updateAgent()} disabled={updating}>
+                <button type="button" className="btn" onClick={() => void updateAgent()} disabled={updating}>
                   Update
                 </button>
               )}
@@ -239,10 +238,10 @@ export function MachinePage(props: {
             </Row>
             <Row k="Listen port">{m.listen_port ?? <span className="muted">—</span>}</Row>
           </dl>
-          <div className="field" style={{ marginTop: 4 }}>
+          <div className="field">
             <span className="small muted">WireGuard public key</span>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              <code className="secret" style={{ flex: 1, padding: '6px 10px' }}>
+            <div className="row">
+              <code className="secret grow">
                 {m.public_key}
               </code>
               <CopyButton text={m.public_key} />
@@ -258,17 +257,17 @@ export function MachinePage(props: {
           <section className="section" aria-labelledby="sec-access">
             <h2 id="sec-access">Access</h2>
             {grants.length === 0 ? (
-              <p className="small muted" style={{ margin: 0 }}>
+              <p className="small muted">
                 {network.policy === 'grants'
                   ? 'No access grants. On a grants network, nobody can reach it and it reaches nobody.'
                   : 'No access grants. This network is open: every regular machine can reach it.'}
               </p>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column' }}>
+              <div>
                 {grants.map(({ a, out }) => (
                   <div key={a.id} className="list-line">
                     <span className={`tint ${out ? 'indigo' : 'green'}`}>{out ? 'Outbound' : 'Inbound'}</span>
-                    <span className="cell-stack" style={{ flex: 1 }}>
+                    <span className="cell-stack grow">
                       <span style={{ color: 'var(--fg)' }}>
                         {out ? a.target : a.subject} <span className="muted">:{a.ports.join(', ')}</span>
                       </span>
@@ -286,7 +285,7 @@ export function MachinePage(props: {
           <section className="section" aria-labelledby="sec-activity">
             <h2 id="sec-activity">Recent activity</h2>
             {history.length === 0 ? (
-              <p className="small muted" style={{ margin: 0 }}>
+              <p className="small muted">
                 Nothing in the retained event log.
               </p>
             ) : (
@@ -307,7 +306,7 @@ export function MachinePage(props: {
           <section className="section" aria-labelledby="sec-danger">
             <h2 id="sec-danger">Danger zone</h2>
             <div className="danger-zone">
-              <div className="cell-stack" style={{ gap: 2 }}>
+              <div className="cell-stack">
                 <span style={{ fontWeight: 500, color: 'var(--fg)' }}>Remove machine</span>
                 <span className="small muted">Takes it out of every network map; its agent shuts down the interface.</span>
               </div>
@@ -354,7 +353,7 @@ function KeysCard({ network, m, now, onChanged }: { network: Network; m: Machine
     <section className="section" aria-labelledby="sec-keys">
       <h2 id="sec-keys">Keys</h2>
       {expired && (
-        <div className="routes-warning" role="alert">
+        <div className="notice danger routes-warning" role="alert">
           <strong>Key expired</strong>
           <span>
             {m.name} is out of every network map and its agent is waiting (403 key_expired). Renew its key, or have its owner sign in
@@ -367,11 +366,11 @@ function KeysCard({ network, m, now, onChanged }: { network: Network; m: Machine
           {m.key_status === undefined ? (
             <span className="muted">Not reported</span>
           ) : expired ? (
-            <span className="status" style={{ color: 'var(--danger-solid)' }}>
+            <span className="status bad">
               Expired
             </span>
           ) : (
-            <span className="status" style={{ color: 'var(--success-fg)' }}>
+            <span className="status ok">
               Active
             </span>
           )}
@@ -385,17 +384,17 @@ function KeysCard({ network, m, now, onChanged }: { network: Network; m: Machine
       </dl>
       {canWrite && (
         <>
-          <div className="routes-key-action">
+          <div className="danger-zone">
             <span className="cell-stack">
               <span style={{ color: 'var(--fg)' }}>Rotate key</span>
               <span className="small muted">Asks the agent to replace its WireGuard key and its control credential on its next map.</span>
             </span>
             <button className="btn" disabled={busy !== null || expired} onClick={() => void act('rotate')}>
-              <RotateCcwKey {...ICON14} aria-hidden="true" />
+              <RotateCcwKey {...ICON} aria-hidden="true" />
               {busy === 'rotate' ? 'Requesting…' : 'Rotate key'}
             </button>
           </div>
-          <div className="routes-key-action">
+          <div className="danger-zone">
             <span className="cell-stack">
               <span style={{ color: 'var(--fg)' }}>Renew</span>
               <span className="small muted">
@@ -404,7 +403,7 @@ function KeysCard({ network, m, now, onChanged }: { network: Network; m: Machine
               </span>
             </span>
             <button className={`btn${expired ? ' primary' : ''}`} disabled={busy !== null} onClick={() => void act('renew')}>
-              <RefreshCw {...ICON14} aria-hidden="true" />
+              <RefreshCw {...ICON} aria-hidden="true" />
               {busy === 'renew' ? 'Renewing…' : 'Renew'}
             </button>
           </div>
@@ -437,7 +436,7 @@ function RoutesCard({ network, m, machines, onChanged }: { network: Network; m: 
     return (
       <section className="section" aria-labelledby="sec-routes">
         <h2 id="sec-routes">Routes</h2>
-        <p className="small muted" style={{ margin: 0 }}>
+        <p className="small muted">
           This server doesn't report routes.
         </p>
       </section>
@@ -508,14 +507,14 @@ function RoutesCard({ network, m, machines, onChanged }: { network: Network; m: 
       )}
       {advertised.length === 0 ? (
         routes.approved?.length || (m.capabilities && !m.capabilities.includes('routes')) ? (
-          <p className="small muted" style={{ margin: 0 }}>
+          <p className="small muted">
             {routes.approved?.length
               ? `Approved but no longer advertised: ${routes.approved.join(', ')}.`
               : 'Advertises no routes. Its agent does not support subnet routes.'}
           </p>
         ) : (
           <>
-            <p className="small muted" style={{ margin: 0 }}>
+            <p className="small muted">
               Offers no routes. On this machine, run one of these to make it an exit node or a router of its subnet:
             </p>
             {['sudo relnet set -advertise-exit-node', 'sudo relnet set -advertise-routes 10.0.0.0/24'].map((cmd) => (
@@ -527,7 +526,7 @@ function RoutesCard({ network, m, machines, onChanged }: { network: Network; m: 
         )
       ) : (
         <>
-          <p className="small muted" style={{ margin: 0 }}>
+          <p className="small muted">
             Prefixes this machine offers. Machines can use an approved one only if an ACL rule or grant lets them reach it.
           </p>
           <div className="routes-list" role="group" aria-label={`Approved routes of ${m.name}`}>
@@ -552,11 +551,11 @@ function RoutesCard({ network, m, machines, onChanged }: { network: Network; m: 
                   {missing.length ? (
                     <span className="tint amber">{missing.length < row.length ? `${families(missing)} awaits approval` : 'Awaiting approval'}</span>
                   ) : row.some((x) => primary.has(x)) ? (
-                    <span className="status" style={{ color: 'var(--success-fg)' }}>
+                    <span className="status ok">
                       {exit ? 'Serving' : 'Primary'}
                     </span>
                   ) : (
-                    <span className="status" style={{ color: 'var(--warning-fg)' }}>
+                    <span className="status warn">
                       Standby
                     </span>
                   )}
@@ -609,7 +608,7 @@ function managedBy(m: Machine): string | null {
 function list(xs: string[]): ReactNode {
   if (!xs.length) return <span className="muted">—</span>
   return (
-    <span style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+    <span className="cell-stack">
       {xs.map((x) => (
         <Copyable key={x} text={x} label={x}>
           <span className="mono">{x}</span>

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { api, installCommand } from '../api'
 import { ask, errorText, notify } from '../components/dialogs'
-import { CountPill, Empty, ListToolbar, Modal, PageHeader, RowMenu } from '../components/ui'
+import { ICON, CountPill, Empty, ListToolbar, Modal, PageHeader, RowMenu } from '../components/ui'
 import { EmptyState } from '../components/EmptyState'
 import { Select } from '../components/Select'
 import { useLoad } from '../hooks'
@@ -42,7 +42,7 @@ export function MyMachines({ tick, now }: { tick: number; now: number }) {
         action={
           nets.length > 0 && (
             <button className="btn primary" onClick={() => setAdding(true)}>
-              <Plus size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+              <Plus {...ICON} aria-hidden="true" />
               Add machine
             </button>
           )
@@ -61,7 +61,7 @@ export function MyMachines({ tick, now }: { tick: number; now: number }) {
           action={
             nets.length > 0 && (
               <button className="btn primary" onClick={() => setAdding(true)}>
-                <Plus size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+                <Plus {...ICON} aria-hidden="true" />
                 Add machine
               </button>
             )
@@ -81,14 +81,14 @@ export function MyMachines({ tick, now }: { tick: number; now: number }) {
             </div>
             {machines.data.map((m) => (
               <div key={m.id} className="tbl-row" style={MACHINE_COLS}>
-                <span className="cell-stack" style={{ padding: '8px 0' }}>
+                <span className="cell-stack">
                   <span className="cell-name">{m.name}</span>
                   <span className="cell-sub">{m.fqdn}</span>
                 </span>
                 <span className="mono small">{m.ip}</span>
                 <span className="small">{netName(m.network_id)}</span>
                 {isOnline(m, now) ? (
-                  <span className="status" style={{ color: 'var(--success-fg)' }}>
+                  <span className="status ok">
                     Online
                   </span>
                 ) : (

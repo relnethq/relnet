@@ -3,7 +3,7 @@ import { Download, Minus } from 'lucide-react'
 import { api, type Release } from '../api'
 import { cardKey, cardOf } from '../updateCard'
 import { errorText } from './dialogs'
-import { CloseIcon, CopyButton } from './ui'
+import { ICON, CloseIcon, CopyButton } from './ui'
 import './UpdateCard.css'
 
 const CLOSED_KEY = 'relnet.update.closed'
@@ -98,7 +98,7 @@ export function UpdateCard({ poll, onPending }: { poll: number; /** Whether ther
   if (working && small) {
     return (
       <button type="button" className="update-pill" onClick={() => setSmall(false)} aria-label={`Show the update to relnet ${card.version}`}>
-        <Download size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+        <Download {...ICON} aria-hidden="true" />
         {measured !== undefined ? `${measured}%` : 'Updating…'}
       </button>
     )
@@ -114,7 +114,7 @@ export function UpdateCard({ poll, onPending }: { poll: number; /** Whether ther
     <section className="update-card" aria-labelledby="update-title">
       {working ? (
         <button type="button" className="icon-btn update-corner" onClick={() => setSmall(true)} aria-label="Minimize">
-          <Minus size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+          <Minus {...ICON} aria-hidden="true" />
         </button>
       ) : (
         <button type="button" className="icon-btn update-corner" onClick={close} aria-label="Close">

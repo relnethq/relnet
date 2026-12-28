@@ -30,7 +30,7 @@ export function DurationInput(props: {
 }) {
   const { amount, unit } = props.value
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+    <div className="cols-2">
       <input
         id={props.id}
         className="input"

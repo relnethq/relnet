@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { KeyRound, Monitor, RefreshCw, Shield, ShieldCheck, ShieldOff, Smartphone, Trash2, UserPlus } from 'lucide-react'
 import { api, ApiError, type Invite, type Machine, type Network, type Role, type User } from '../api'
 import { ask, errorText, notify } from '../components/dialogs'
-import { CountPill, Empty, Group, ListToolbar, Modal, PageHeader, RowMenu, SearchInput, type MenuAction } from '../components/ui'
+import { ICON, CountPill, Empty, Group, ListToolbar, Modal, PageHeader, RowMenu, SearchInput, type MenuAction } from '../components/ui'
 import { EmptyState } from '../components/EmptyState'
 import { managedBy } from '../machineSearch'
 import type { Can } from '../permissions'
@@ -169,7 +169,7 @@ export function Users(props: {
         action={
           canWrite && (
             <button className="btn primary" onClick={() => setAdding(true)}>
-              <UserPlus size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+              <UserPlus {...ICON} aria-hidden="true" />
               Invite user
             </button>
           )
@@ -201,7 +201,7 @@ export function Users(props: {
           action={
             canWrite && (
               <button className="btn primary" onClick={() => setAdding(true)}>
-                <UserPlus size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+                <UserPlus {...ICON} aria-hidden="true" />
                 Invite user
               </button>
             )
@@ -228,7 +228,7 @@ export function Users(props: {
                   const actions = actionsFor(u)
                   return (
                     <div key={u.id} className="tbl-row" style={cols}>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, padding: '8px 0' }}>
+                      <span className="row">
                         <span className="avatar user-avatar" style={{ background: colorOf(u.id) }} aria-hidden="true">
                           {initials(u)}
                         </span>
@@ -243,13 +243,13 @@ export function Users(props: {
                       {isSso(u) ? (
                         <span className="small muted" title="Signs in with single sign-on: the identity provider decides what they may do">SSO</span>
                       ) : (
-                        <span style={{ display: 'flex', gap: 4, minWidth: 0 }}>
+                        <span className="row">
                           <span className={`tint ${u.role === 'admin' ? 'indigo' : 'gray'} cell-sub`} title={roleName(u)}>{roleName(u)}</span>
                           {u.totp_enabled && <span className="tint gray" title="Two-factor sign-in is on">2FA</span>}
                         </span>
                       )}
                       {withGroups && (
-                        <span className="cell-stack" style={{ gap: 4, padding: '8px 0' }}>
+                        <span className="cell-stack">
                           <span className="tags">
                             {u.groups?.length ? u.groups.map((x) => <span key={x} className="tag">{x}</span>) : <span className="muted">—</span>}
                           </span>
@@ -348,7 +348,7 @@ function RoleField({ id, value, onChange, roles, rolesError }: { id: string; val
       <label htmlFor={id}>Role</label>
       <Select id={id} value={value} onChange={onChange} options={roles.map((r) => ({ value: r.id, label: r.name }))} />
       {value === 'admin' ? (
-        <span className="role-warning" role="status">{ADMIN_WARNING}</span>
+        <span className="notice warn role-warning" role="status">{ADMIN_WARNING}</span>
       ) : (
         role && (
           <span className="hint" role="status">
@@ -406,7 +406,7 @@ function GroupsSource({ u, now }: { u: User; now: number }) {
   const r = u.refresh
   if (r.error)
     return (
-      <span className="small" style={{ color: 'var(--warning-fg)' }} title={r.error}>
+      <span className="small warn" title={r.error}>
         {`Refresh failing${r.failures > 1 ? ` (${r.failures} times)` : ''}: ${r.error}`}
       </span>
     )
@@ -522,7 +522,7 @@ function PendingInvites({ network, invites, now, canRevoke, onChanged }: { netwo
     }
   }
   return (
-    <div className="table-scroll" style={{ marginTop: 32 }}>
+    <div className="table-scroll users-invites">
       <div style={{ minWidth: 600 }}>
         <Group label="Pending invitations" count={pending.length} />
         <div className="tbl-head" style={INVITE_COLS}>
@@ -536,7 +536,7 @@ function PendingInvites({ network, invites, now, canRevoke, onChanged }: { netwo
         {pending.map((i) => (
           <div key={i.id} className="tbl-row" style={INVITE_COLS}>
             <span className="mono cell-sub" title={i.id}>{i.id}</span>
-            <span style={{ display: 'flex', minWidth: 0 }}>
+            <span className="row">
               <span className={`tint ${i.role === 'admin' ? 'indigo' : 'gray'} cell-sub`} title={roleName(i)}>{roleName(i)}</span>
             </span>
             <span className="cell-sub" title={i.created_by}>{i.created_by.replace(/^user:/, '')}</span>

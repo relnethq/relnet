@@ -4,7 +4,7 @@ import { ApiError, net, request, type Machine, type Network } from '../api'
 import { useLoad } from '../hooks'
 import { useCan } from '../permissions'
 import { ask } from '../components/dialogs'
-import { Copyable, Empty, Modal, PageHeader, RowMenu, SearchInput } from '../components/ui'
+import { ICON, Copyable, Empty, Modal, PageHeader, RowMenu, SearchInput, Switch } from '../components/ui'
 import type { ViewProps } from './types'
 import './Dns.css'
 import { Select } from '../components/Select'
@@ -54,7 +54,6 @@ const UP_COLS = { gridTemplateColumns: 'minmax(220px, 1.6fr) minmax(200px, 1.4fr
 const DOMAIN = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/
 const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/
 const looksIP = (x: string) => IPV4.test(x) || (x.includes(':') && /^[0-9a-f:.]+$/i.test(x))
-const ICON14 = { size: 14, strokeWidth: 1.75, absoluteStrokeWidth: true } as const
 
 type Loaded = { ok: true; cfg: DnsConfig } | { ok: false; err: ApiError | Error }
 
@@ -178,7 +177,7 @@ function DnsPage(props: ViewProps) {
       <div className="view">
         {header}
         <Empty>
-          <span className="error" role="alert" style={{ fontSize: 13 }}>
+          <span className="error" role="alert">
             {describe(data.err, network.name)}
           </span>
         </Empty>
@@ -202,25 +201,25 @@ function DnsPage(props: ViewProps) {
   return (
     <div className="view">
       {header}
-      <div className="dns-page">
+      <div className="section-stack">
         {off && (
-          <p className="dns-notice" role="status">
+          <p className="notice dns-notice" role="status">
             MagicDNS is off in this network: no machine resolves the names on this page. You can still change them.
           </p>
         )}
         {reloadError && (
-          <p className="error dns-message" role="alert">
+          <p className="error" role="alert">
             Could not refresh DNS: {reloadError}
           </p>
         )}
         {actionError && (
-          <p className="error dns-message" role="alert">
+          <p className="error" role="alert">
             {actionError}
           </p>
         )}
 
         <Section id="dns-domain" title="Network domain" lead="Every machine gets a name under this domain automatically.">
-          <div className="dns-value">
+          <div className="value">
             <Copyable text={suffix} label="network domain">
               <span className="mono dns-value-text">{suffix}</span>
             </Copyable>
@@ -265,7 +264,7 @@ function DnsPage(props: ViewProps) {
                 disabled={full}
                 title={full ? `At most ${MAX_ALIASES} records per network` : undefined}
               >
-                <Plus {...ICON14} aria-hidden="true" />
+                <Plus {...ICON} aria-hidden="true" />
                 Add record
               </button>
             )
@@ -289,9 +288,9 @@ function DnsPage(props: ViewProps) {
                   const m = byName.get(targetName(a.target))
                   return (
                     <div key={a.name} className="tbl-row" style={COLS}>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                        <span className="avatar" style={{ background: 'var(--fill-muted)', color: 'var(--fg-soft)' }}>
-                          <Globe {...ICON14} aria-hidden="true" />
+                      <span className="row">
+                        <span className="avatar quiet">
+                          <Globe {...ICON} aria-hidden="true" />
                         </span>
                         <span className="cell-stack">
                           <span className="cell-name mono">
@@ -322,7 +321,7 @@ function DnsPage(props: ViewProps) {
                           </span>
                         )}
                       </span>
-                      <span style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                      <span className="row end">
                         {canWrite && (
                           <RowMenu
                             label={`Actions for ${a.name}.${suffix}`}
@@ -412,17 +411,8 @@ function DnsPage(props: ViewProps) {
             id="dns-magic"
             title="MagicDNS"
             lead="Machines resolve the names on this page without any setup. Turning it off gives them back their own DNS."
-          >
-            {canWrite ? (
-              <div>
-                <button className={off ? 'btn primary' : 'btn'} onClick={() => void setMagicDns(off)}>
-                  {off ? 'Enable MagicDNS' : 'Disable MagicDNS…'}
-                </button>
-              </div>
-            ) : (
-              <State on={!off} />
-            )}
-          </Section>
+            action={canWrite ? <Switch label="dns-magic" on={!off} onChange={(on) => void setMagicDns(on)} /> : <State on={!off} />}
+          />
         )}
       </div>
 
@@ -482,8 +472,8 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'n
 /** One setting of the page: title, one line about it, its control. */
 function Section(props: { id: string; title: React.ReactNode; lead: React.ReactNode; action?: React.ReactNode; children?: React.ReactNode }) {
   return (
-    <section className="dns-section" aria-labelledby={props.id}>
-      <div className="dns-section-head">
+    <section className="section" aria-labelledby={props.id}>
+      <div className="section-head">
         <div>
           <h2 id={props.id}>{props.title}</h2>
           <p className="dns-lead">{props.lead}</p>
@@ -495,7 +485,8 @@ function Section(props: { id: string; title: React.ReactNode; lead: React.ReactN
   )
 }
 
-const State = ({ on }: { on: boolean }) => <span className={`dns-state${on ? ' on' : ''}`}>{on ? 'On' : 'Off'}</span>
+/** For who may look but not change it: the state alone, no switch. */
+const State = ({ on }: { on: boolean }) => <span className="muted">{on ? 'On' : 'Off'}</span>
 
 function TagExample({ machines, suffix }: { machines: Machine[]; suffix: string }) {
   const tag = machines.flatMap((m) => m.tags)[0]
@@ -535,16 +526,13 @@ function FlagSection(props: {
   }
 
   return (
-    <Section id={props.id} title={props.title} lead={props.lead}>
+    <Section
+      id={props.id}
+      title={props.title}
+      lead={props.lead}
+      action={canWrite ? <Switch label={props.id} on={props.value} disabled={busy} onChange={() => void toggle()} /> : <State on={props.value} />}
+    >
       {props.children}
-      <div className="dns-flag">
-        <State on={props.value} />
-        {canWrite && (
-          <button className="btn" disabled={busy} onClick={() => void toggle()} aria-describedby={props.id}>
-            {busy ? 'Saving…' : props.value ? 'Turn off' : 'Turn on'}
-          </button>
-        )}
-      </div>
       {error && (
         <span className="error" role="alert">
           {error}
@@ -583,9 +571,9 @@ function RenameDialog(props: { network: string; domain: string; old?: string; on
 
   return (
     <Modal open onClose={props.onClose}>
-      <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }} noValidate>
+      <form className="stack" onSubmit={submit} noValidate>
         <h2>Rename network domain</h2>
-        <p className="small muted" style={{ margin: 0 }}>
+        <p className="small muted">
           Every machine’s name changes to the new domain. <span className="mono">{props.domain}</span> keeps working for 30 days, so you have
           time to update scripts and bookmarks.
           {props.old && props.old !== d && (
@@ -685,9 +673,9 @@ function RecordDialog(props: {
 
   return (
     <Modal open onClose={props.onClose}>
-      <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }} noValidate>
+      <form className="stack" onSubmit={submit} noValidate>
         <h2>{editing ? `Edit ${editing.name}.${suffix}` : 'Add DNS record'}</h2>
-        <p className="small muted" style={{ margin: 0 }}>
+        <p className="small muted">
           A record is another name for a machine. Machines that can reach it resolve the name as a CNAME to the machine’s own name.
         </p>
         <div className="field">
@@ -761,7 +749,7 @@ function SplitDns(props: { upstreams: DnsUpstream[]; onAdd: () => void; onEdit: 
       action={
         canWrite && (
           <button className="btn" onClick={props.onAdd} disabled={full} title={full ? `At most ${MAX_UPSTREAMS} domains` : undefined}>
-            <Plus {...ICON14} aria-hidden="true" />
+            <Plus {...ICON} aria-hidden="true" />
             Add domain
           </button>
         )
@@ -779,14 +767,14 @@ function SplitDns(props: { upstreams: DnsUpstream[]; onAdd: () => void; onEdit: 
             </div>
             {list.map((u) => (
               <div key={u.domain} className="tbl-row" style={UP_COLS}>
-                <span style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                  <span className="avatar" style={{ background: 'var(--fill-muted)', color: 'var(--fg-soft)' }}>
-                    <Split {...ICON14} aria-hidden="true" />
+                <span className="row">
+                  <span className="avatar quiet">
+                    <Split {...ICON} aria-hidden="true" />
                   </span>
                   <span className="cell-name mono">{u.domain}</span>
                 </span>
                 <span className="mono small soft">{u.servers.join(', ')}</span>
-                <span style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <span className="row end">
                   {canWrite && (
                     <RowMenu
                       label={`Actions for ${u.domain}`}
@@ -851,9 +839,9 @@ function UpstreamDialog(props: {
 
   return (
     <Modal open onClose={props.onClose}>
-      <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }} noValidate>
+      <form className="stack" onSubmit={submit} noValidate>
         <h2>{editing ? `Edit ${editing.domain}` : 'Add split DNS domain'}</h2>
-        <p className="small muted" style={{ margin: 0 }}>
+        <p className="small muted">
           Names under this domain are resolved by these servers, reached through the subnet router that serves their addresses. The router
           needs a relnet agent with DNS forwarding (0.8 or later).
         </p>
