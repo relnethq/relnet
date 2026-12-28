@@ -11,8 +11,8 @@ WireGuard encrypts and moves the packets. relnet does everything around it: keys
 DNS, access rules, and access that expires on its own. You run one server, install one binary on each machine, and
 manage it all from a web panel, a CLI or an API.
 
-> **Status: beta.** Expect rough edges and breaking changes. The first public release is not out yet, so for now
-> [build it from source](#build-from-source).
+> **Status: beta.** Expect rough edges and breaking changes between versions. Not ready for production yet.
+> See the [changelog](https://relnet.dev/changelog).
 
 ## How it fits together
 
@@ -195,7 +195,6 @@ sudo relnet set -exit-node exit1     # go out to the Internet through exit1 (off
 - The agent needs root, because it creates a network interface.
 - The installer uses the `userspace` backend, which does NAT traversal. The Linux kernel backend
   (`-- -backend kernel`) only connects directly.
-- Automatic agent updates need signed releases, which are not published yet.
 
 ## Security
 
