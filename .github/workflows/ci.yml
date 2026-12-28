@@ -47,6 +47,9 @@ jobs:
       # it under -race one bounded subset at a time.
       - name: test -race (everything but internal/e2e)
         run: go list ./... | grep -v '/internal/e2e$' | xargs go test -race -timeout 30m
+      - name: macOS, the tests that measure time, without -race
+        if: runner.os == 'macOS'
+        run: go test -count=1 -timeout 10m -run '^(TestCrossedHandshake|TestSpikeSP12Throughput)$' ./internal/pathbind
       - name: e2e, whole package without -race (rootless)
         run: go test -timeout 40m ./internal/e2e
       - name: cross build

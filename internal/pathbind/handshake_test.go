@@ -29,6 +29,7 @@ func (c slowConn) Send(dst [32]byte, pkt []byte) error {
 // Bind's arbitration of crossed initiations (handshake.go). Without it a
 // share of the pairs waits for WireGuard's 5 s retransmit.
 func TestCrossedHandshake(t *testing.T) {
+	skipTimingOnMacRace(t)
 	const runs = 6
 	modes := []bool{true}
 	if !testing.Short() && !raceEnabled {

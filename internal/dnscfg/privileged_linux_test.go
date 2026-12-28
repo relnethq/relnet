@@ -8,6 +8,8 @@ import (
 	"net/netip"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -113,6 +115,23 @@ func lookup(name string) string {
 		return ""
 	}
 	return f[0]
+}
+
+// lookupShort is lookup for a name without dots. getent takes the search
+// domains from /etc/resolv.conf: if that file is not resolved's (some of
+// GitHub's runners have a fixed one), it asks resolved itself.
+func lookupShort(name string) string {
+	rc, _ := os.Readlink("/etc/resolv.conf")
+	nss, _ := os.ReadFile("/etc/nsswitch.conf")
+	if filepath.Base(rc) == "stub-resolv.conf" || regexp.MustCompile(`(?m)^hosts:.*\bresolve\b`).Match(nss) {
+		return lookup(name)
+	}
+	_ = exec.Command("resolvectl", "flush-caches").Run()
+	out, _ := exec.Command("resolvectl", "query", "-4", "--legend=no", name).Output()
+	if f := strings.Fields(string(out)); len(f) > 1 {
+		return f[1]
+	}
+	return ""
 }
 
 func linkDomains(t *testing.T, link string) []string {
@@ -235,16 +254,15 @@ func TestPrivilegedResolvedSearch(t *testing.T) {
 	serveDNS(t, "100.64.77.2:53", "100.64.0.21")
 	sa := Settings{Iface: "relnetdns0", Server: netip.MustParseAddrPort("100.64.77.1:53"), Domains: []string{testDomain, "lab." + testDomain}}
 	must(t, a.Set(ctx, sa))
-	if got := lookup("dbshort"); got != "" {
+	if got := lookupShort("dbshort"); got != "" {
 		t.Fatalf("short name without search = %q", got)
 	}
 	sa.Search = []string{testDomain}
 	must(t, a.Set(ctx, sa))
-	// The stub first: without nss-resolve, getent takes the search from it.
 	if s := stubSearch(t, testDomain, true); !slices.Contains(s, testDomain) {
 		t.Fatalf("stub search line %v", s)
 	}
-	if got := lookup("dbshort"); got != "100.64.0.20" {
+	if got := lookupShort("dbshort"); got != "100.64.0.20" {
 		t.Fatalf("short name with search = %q (link %v)", got, linkDomains(t, "relnetdns0"))
 	}
 	if d := linkDomains(t, "relnetdns0"); !slices.Equal(d, []string{testDomain, "~lab." + testDomain}) {
@@ -264,7 +282,7 @@ func TestPrivilegedResolvedSearch(t *testing.T) {
 	if s := stubSearch(t, testDomain, false); slices.Contains(s, testDomain) {
 		t.Fatalf("stub still searches %s: %v", testDomain, s)
 	}
-	if got := lookup("dbshort"); got != "" {
+	if got := lookupShort("dbshort"); got != "" {
 		t.Fatalf("short name after search off = %q", got)
 	}
 	if got := lookup("x." + testDomain); got != "100.64.0.20" {
@@ -273,7 +291,7 @@ func TestPrivilegedResolvedSearch(t *testing.T) {
 	must(t, a.Clear(ctx))
 	must(t, b.Set(ctx, sb)) // the first is gone: takeover
 	stubSearch(t, other, true)
-	if !slices.Equal(Search(b), []string{other}) || lookup("dbshort") != "100.64.0.21" {
+	if !slices.Equal(Search(b), []string{other}) || lookupShort("dbshort") != "100.64.0.21" {
 		t.Fatalf("takeover: %v %q", Search(b), Warning(b))
 	}
 	must(t, b.Clear(ctx))
