@@ -36,7 +36,12 @@ jobs:
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: |
-          curl -fsSL --retry 5 --retry-all-errors https://relnet.dev/install -o install.sh
+          curl -fsSL --retry 5 --retry-all-errors https://relnet.dev/install -o install.sh || {
+            # Which hop refused it: relnet.dev, github.com or its downloads.
+            curl -sSL -D - -o /dev/null https://relnet.dev/install |
+              grep -iE '^(HTTP|server|location|retry-after|cf-ray|cf-mitigated|x-github-request-id)' | cut -c1-120
+            exit 1
+          }
           sh install.sh --download ./relnet
           ./relnet version
           [ -z "$TAG" ] || ./relnet version | grep -qF "$TAG"

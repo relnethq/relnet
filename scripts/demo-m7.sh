@@ -572,11 +572,13 @@ up_exit() {
 up_exit || fail "laptop did not come back with -exit-node r2"
 got_ip() { seen=$(in_ns m7-lap nc -w 3 "$INET" 80 </dev/null 2>/dev/null | tr -d '\r\n'); [ "$seen" = "$R2WAN" ]; }
 seen=
-split_nat() { in_ns m7-r2 nft list ruleset 2>/dev/null | grep -q 'daddr != @routes'; }
+# No grep -q after nft: it stops reading, nft dies of SIGPIPE and pipefail
+# makes a match a failure.
+split_nat() { in_ns m7-r2 nft list ruleset 2>/dev/null | grep 'daddr != @routes' >/dev/null; }
 if ! eventually 10 split_nat; then
 	# Before F1 -snat-subnet-routes=false is M5's -snat=false: no masquerade
 	# at all, the exit too (H6).
-	fail "r2 has no split masquerade (ip daddr != @routes) in nft: $(in_ns m7-r2 nft list ruleset 2>&1 | grep -A8 'table ip relnet_nat' | tr '\n' ' ')"
+	fail "r2 has no split masquerade (ip daddr != @routes) in nft: $(in_ns m7-r2 nft list ruleset 2>&1 | grep -A14 'table ip relnet_nat' | tr '\n' ' ')"
 else
 	eventually 20 got_ip || fail "laptop → Internet through r2 (-snat-subnet-routes=false): the server saw '$seen', want $R2WAN"
 	pass "r2 with -snat-subnet-routes=false is still a masquerading exit node (exit)"
@@ -621,7 +623,7 @@ if [ "$HAVE_SITE" = 1 ]; then
 		skip realip "b1 saw $(last_src m7-b1 443), want a1's $A1 (A2/F3 keep_src site-to-site not landed?)"
 	fi
 	: >"$D/bulk-b1"
-	if ! in_ns m7-r1 nft list ruleset 2>/dev/null | grep -q maxseg; then
+	if ! in_ns m7-r1 nft list ruleset 2>/dev/null | grep maxseg >/dev/null; then
 		skip mss "r1 has no MSS clamp in nft (F3 not landed?)"
 	elif in_ns m7-a1 sh -c "head -c $((BULK_MB << 20)) /dev/zero | timeout 120 nc -N -w 10 $B1 9" >/dev/null 2>&1 &&
 		eventually 10 sh -c "[ \"\$(awk '{s+=\$1} END {print s+0}' $D/bulk-b1)\" -ge $((BULK_MB << 20)) ]"; then

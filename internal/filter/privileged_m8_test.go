@@ -231,6 +231,7 @@ func testPrivilegedM8(t *testing.T, x execx.Runner, backend string, port int) {
 	lan, lanRemove, err := filter.NewLANIngress(ctx, x, r.ifname, nil)
 	must(err)
 	must(site.Set(nil, true))
+	dockerForward(t, x)
 	fw := fwd.New(x).(fwd.ForwarderV4)
 	fwdUp := false
 	up := func(c fwd.Config) {

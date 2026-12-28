@@ -238,8 +238,14 @@ func TestE7_HarnessOffices(t *testing.T) {
 		c.Close()
 		t.Fatal("a1 → b1:22 got through r2's site rule for :443")
 	}
-	if a.lan.denied == 0 || b.site.denied == 0 {
-		t.Fatalf("gates denied nothing: lan %d site %d", a.lan.denied, b.site.denied)
+	a.lan.mu.Lock()
+	lanDenied := a.lan.denied
+	a.lan.mu.Unlock()
+	b.site.mu.Lock()
+	siteDenied := b.site.denied
+	b.site.mu.Unlock()
+	if lanDenied == 0 || siteDenied == 0 {
+		t.Fatalf("gates denied nothing: lan %d site %d", lanDenied, siteDenied)
 	}
 
 	// MSS (§0.7): a bulk transfer across 1500 → 1280 → 1500 with ICMP

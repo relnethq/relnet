@@ -404,12 +404,12 @@ func (e *engine) SetForward(c ForwardConfig) error {
 	if rs.fwd == nil {
 		for k, f := range e.flows4 {
 			if f.origin == originFwd {
-				delete(e.flows4, k)
+				e.drop4Locked(k, f)
 			}
 		}
 		for k, f := range e.flows6 {
 			if f.origin == originFwd {
-				delete(e.flows6, k)
+				e.drop6Locked(k, f)
 			}
 		}
 	}
@@ -448,10 +448,9 @@ func (e *engine) forwardIn(rs *ruleset, p *packet) bool {
 	}
 	if f != nil {
 		e.touchLocked(f, p, now)
-	} else {
-		e.addLocked(k, originFwd, p, now)
+		return true
 	}
-	return true
+	return e.addLocked(k, originFwd, p, now)
 }
 
 // forwardOut decides on a packet leaving towards the mesh whose source is

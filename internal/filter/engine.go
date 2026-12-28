@@ -16,6 +16,7 @@ const (
 	udpTimeout        = 60 * time.Second
 	icmpTimeout       = 10 * time.Second
 	defaultMaxFlows   = 65536
+	gcEvery           = time.Second // at most, when the table or a quota is full
 )
 
 type origin uint8
@@ -120,6 +121,12 @@ type engine struct {
 	mu     sync.Mutex
 	flows4 map[flowKey4]*flow
 	flows6 map[flowKey]*flow
+	// Flows others opened (every origin but originOut), all and by who
+	// opened them: nobody may fill the table alone, nor all of them
+	// together the part kept for self (addLocked).
+	nOthers int
+	byPeer  map[addr]int
+	nextGC  time.Time
 }
 
 // nflows is the number of tracked flows (both families).
@@ -129,7 +136,7 @@ func newEngine(now func() time.Time) *engine {
 	if now == nil {
 		now = time.Now
 	}
-	e := &engine{now: now, maxFlows: defaultMaxFlows, flows4: map[flowKey4]*flow{}, flows6: map[flowKey]*flow{}}
+	e := &engine{now: now, maxFlows: defaultMaxFlows, flows4: map[flowKey4]*flow{}, flows6: map[flowKey]*flow{}, byPeer: map[addr]int{}}
 	e.rules.Store(&ruleset{})
 	return e
 }
@@ -230,8 +237,12 @@ func (e *engine) SetSelf(self Self, rules []Rule) error {
 	case !old.valid || old.self != rs.self:
 		clear(e.flows4) // a new identity starts with no state
 		clear(e.flows6)
+		clear(e.byPeer)
+		e.nOthers = 0
 	case old.valid6 && (!rs.valid6 || old.self6 != rs.self6):
-		clear(e.flows6)
+		for k, f := range e.flows6 {
+			e.drop6Locked(k, f)
+		}
 	}
 	e.rules.Store(rs)
 	e.gcLocked(e.now())
@@ -297,14 +308,14 @@ func (e *engine) lookupLocked(k flowKey, now time.Time) *flow {
 		k4 := k.four()
 		f := e.flows4[k4]
 		if f != nil && !now.Before(f.expires) {
-			delete(e.flows4, k4)
+			e.drop4Locked(k4, f)
 			return nil
 		}
 		return f
 	}
 	f := e.flows6[k]
 	if f != nil && !now.Before(f.expires) {
-		delete(e.flows6, k)
+		e.drop6Locked(k, f)
 		return nil
 	}
 	return f
@@ -314,7 +325,7 @@ func (e *engine) lookupLocked(k flowKey, now time.Time) *flow {
 func (e *engine) lookup4Locked(k4 flowKey4, now time.Time) *flow {
 	f := e.flows4[k4]
 	if f != nil && !now.Before(f.expires) {
-		delete(e.flows4, k4)
+		e.drop4Locked(k4, f)
 		return nil
 	}
 	return f
@@ -323,10 +334,52 @@ func (e *engine) lookup4Locked(k4 flowKey4, now time.Time) *flow {
 // deleteLocked forgets the flow k.
 func (e *engine) deleteLocked(k flowKey) {
 	if !k.v6 {
-		delete(e.flows4, k.four())
+		if k4 := k.four(); e.flows4[k4] != nil {
+			e.drop4Locked(k4, e.flows4[k4])
+		}
 		return
 	}
+	if f := e.flows6[k]; f != nil {
+		e.drop6Locked(k, f)
+	}
+}
+
+// drop4Locked and drop6Locked remove the flow f of k and give its place back.
+func (e *engine) drop4Locked(k flowKey4, f *flow) {
+	delete(e.flows4, k)
+	if f.origin != originOut {
+		e.countLocked(opener(f.origin, mapped4(k.local), mapped4(k.remote)), -1)
+	}
+}
+
+func (e *engine) drop6Locked(k flowKey, f *flow) {
 	delete(e.flows6, k)
+	if f.origin != originOut {
+		e.countLocked(opener(f.origin, k.local, k.remote), -1)
+	}
+}
+
+func (e *engine) countLocked(who addr, n int) {
+	e.nOthers += n
+	if e.byPeer[who] += n; e.byPeer[who] <= 0 {
+		delete(e.byPeer, who)
+	}
+}
+
+// opener is who opened a flow that self did not: the peer, or the LAN host
+// that kept its source (originKeep).
+func opener(o origin, local, remote addr) addr {
+	if o == originKeep {
+		return local
+	}
+	return remote
+}
+
+// mapped4 is the addr of an IPv4 address.
+func mapped4(b [4]byte) addr {
+	a := addr{10: 0xff, 11: 0xff}
+	copy(a[12:], b[:])
+	return a
 }
 
 func (e *engine) touchLocked(f *flow, p *packet, now time.Time) {
@@ -336,32 +389,56 @@ func (e *engine) touchLocked(f *flow, p *packet, now time.Time) {
 	f.expires = now.Add(timeout(p, f))
 }
 
-// addLocked records a new flow, unless the table is full even after a GC.
-func (e *engine) addLocked(k flowKey, o origin, p *packet, now time.Time) {
+// roomLocked reports whether a flow of origin o opened by who fits. Self may
+// use the whole table. The others share three quarters of it and each gets
+// at most an eighth, so a peer allowed to a single port can neither leave
+// self without connections nor the other peers.
+func (e *engine) roomLocked(o origin, who addr) bool {
 	if e.nflows() >= e.maxFlows {
+		return false
+	}
+	return o == originOut || (e.nOthers < e.maxFlows-e.maxFlows/4 && e.byPeer[who] < max(1, e.maxFlows/8))
+}
+
+// addLocked records a new flow and reports whether there was room for it,
+// after a GC if needed (one per gcEvery: it walks the whole table, and
+// whoever is over quota would ask for it with every packet). A packet of
+// somebody else without room must be dropped: untracked, self's UDP reply
+// would be recorded as self's own flow, which no rule can cut afterwards.
+func (e *engine) addLocked(k flowKey, o origin, p *packet, now time.Time) bool {
+	who := opener(o, k.local, k.remote)
+	if !e.roomLocked(o, who) {
+		if now.Before(e.nextGC) {
+			return false
+		}
+		e.nextGC = now.Add(gcEvery)
 		e.gcLocked(now)
-		if e.nflows() >= e.maxFlows {
-			return // untracked: replies will be dropped (fail closed)
+		if !e.roomLocked(o, who) {
+			return false
 		}
 	}
 	f := &flow{origin: o}
 	e.touchLocked(f, p, now)
 	if !k.v6 {
 		e.flows4[k.four()] = f
-		return
+	} else {
+		e.flows6[k] = f
 	}
-	e.flows6[k] = f
+	if o != originOut {
+		e.countLocked(who, 1)
+	}
+	return true
 }
 
 func (e *engine) gcLocked(now time.Time) {
 	for k, f := range e.flows4 {
 		if !now.Before(f.expires) {
-			delete(e.flows4, k)
+			e.drop4Locked(k, f)
 		}
 	}
 	for k, f := range e.flows6 {
 		if !now.Before(f.expires) {
-			delete(e.flows6, k)
+			e.drop6Locked(k, f)
 		}
 	}
 }
@@ -428,7 +505,7 @@ func (e *engine) outbound(b []byte) bool {
 		(p.proto == protoTCP && p.tcpFlags&tcpSYN != 0 && p.tcpFlags&tcpACK == 0) ||
 		(p.proto == protoICMP && p.icmpType == icmpEchoRequest)
 	if newFlow {
-		e.addLocked(k, originOut, &p, now)
+		e.addLocked(k, originOut, &p, now) // no room: its replies will be dropped
 	}
 	return true
 }
@@ -482,7 +559,7 @@ func (e *engine) inbound(b []byte) bool {
 	if f != nil {
 		e.touchLocked(f, &p, now)
 	} else if p.proto != protoICMP {
-		e.addLocked(k, originIn, &p, now)
+		return e.addLocked(k, originIn, &p, now)
 	}
 	return true
 }

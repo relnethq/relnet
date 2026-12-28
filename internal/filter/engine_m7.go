@@ -188,8 +188,7 @@ func (e *engine) keepOut(rs *ruleset, p *packet) bool {
 		e.touchLocked(f, p, now)
 		return true
 	}
-	e.addLocked(k, originKeep, p, now)
-	return true
+	return e.addLocked(k, originKeep, p, now)
 }
 
 // mesh48 is the mesh's /48 the engine knows (zero = no IPv6 yet), for the

@@ -142,6 +142,7 @@ func bulk(t testing.TB, from, to *netstack.Net, toAddr netip.Addr, n int) float6
 }
 
 func TestSpikeSP12Throughput(t *testing.T) {
+	skipTimingOnMacRace(t)
 	if testing.Short() {
 		t.Skip("throughput")
 	}

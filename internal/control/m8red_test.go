@@ -183,10 +183,12 @@ func TestM8Red_R_Blocked(t *testing.T) {
 	n.regM8("ok", "v0.8.0", "linux/amd64")
 	n.regM8("arm", "v0.8.0", "linux/arm64 · Debian 12")
 	n.regM7("m7", "v0.7.0", nil)
-	n.regM8("byhand", "v0.8.0", "linux/amd64")
-	must[*cc.Node](t)(e.client(n.nodes["byhand"].NodeKey).PatchSelf(ctx, cc.SelfUpdate{Capabilities: without(m8Caps, "self_update")}))
+	for name, v := range map[string]string{"byhand": "v0.8.0", "public": "v0.0.0"} { // the public releases started again
+		n.regM8(name, v, "linux/amd64")
+		must[*cc.Node](t)(e.client(n.nodes[name].NodeKey).PatchSelf(ctx, cc.SelfUpdate{Capabilities: without(m8Caps, "self_update")}))
+	}
 	waitRelease(t, e, "stored", stored)
-	for name, want := range map[string]string{"ok": "", "arm": "no_asset", "m7": "no_capability", "byhand": "no_supervisor"} {
+	for name, want := range map[string]string{"ok": "", "arm": "no_asset", "m7": "no_capability", "byhand": "no_supervisor", "public": "no_supervisor"} {
 		g := must[*cc.Node](t)(e.admin.GetNode(ctx, "lab", name))
 		got := ""
 		if g.UpdateBlocked != nil {

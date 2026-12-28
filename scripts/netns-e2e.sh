@@ -233,7 +233,9 @@ scenario() {
 	local acc id
 	acc=$(rn access create -network lab -subject node:bot -target node:db -ports 5432 -ttl 10m -json) || die "access create"
 	id=$(printf '%s' "$acc" | jq -r .id)
-	eventually 5 reach ns-bot "$dbip" 5432 || die "$backend: grant bot → db:5432 not applied"
+	# Usually at once, but if one end adds the other first its handshake is
+	# lost, and WireGuard tries again after 5 s.
+	eventually 15 reach ns-bot "$dbip" 5432 || die "$backend: grant bot → db:5432 not applied"
 	pass "$backend: grant opens bot → db:5432"
 	noreach ns-bot "$dbip" 22 || die "$backend: db:22 reachable without a grant"
 	pass "$backend: db:22 stays blocked"

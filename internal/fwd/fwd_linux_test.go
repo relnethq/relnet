@@ -19,6 +19,7 @@ const masq = `nft add table ip relnet_nat_relnet0; delete table ip relnet_nat_re
 func newRunner(t *testing.T, ipForward string) *fake.Runner {
 	t.Helper()
 	stateDir = t.TempDir()
+	hasTool = func(string) bool { return false } // iptables: firewall_linux_test.go
 	return &fake.Runner{Responses: map[string]fake.Response{"sysctl -n net.ipv4.ip_forward": {Out: []byte(ipForward + "\n")}}}
 }
 

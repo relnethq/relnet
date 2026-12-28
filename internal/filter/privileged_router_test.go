@@ -238,8 +238,38 @@ func (l *lab) clientWG(routerPub string, routerPort int) (pub string) {
 }
 
 func routerState(t *testing.T, x execx.Runner) string {
-	out, _ := x.Run(context.Background(), "sh", "-c", "sysctl -n net.ipv4.ip_forward; nft list tables")
+	// iptables leaves its own tables ("filter"), empty: they do not count.
+	out, _ := x.Run(context.Background(), "sh", "-c",
+		"{ iptables -S; ip6tables -S; } 2>/dev/null | grep relnet; sysctl -n net.ipv4.ip_forward; nft list tables | grep -vE '^table ip6? filter$'")
 	return string(out)
+}
+
+// dockerForward gives FORWARD the policy that Docker gives it, DROP, which
+// must not stop a relnet router. The returned function (and the end of the
+// test) puts the old ones back.
+func dockerForward(t *testing.T, x execx.Runner) (restore func()) {
+	t.Helper()
+	restore = func() {}
+	for _, tool := range []string{"iptables", "ip6tables"} {
+		old, err := x.Run(context.Background(), tool, "-S", "FORWARD")
+		if err != nil {
+			t.Fatalf("%s: %v", tool, err)
+		}
+		policy := "ACCEPT"
+		if strings.Contains(string(old), "-P FORWARD DROP") {
+			policy = "DROP"
+		}
+		if _, err := x.Run(context.Background(), tool, "-P", "FORWARD", "DROP"); err != nil {
+			t.Fatalf("%s: %v", tool, err)
+		}
+		prev := restore
+		restore = func() {
+			prev()
+			_, _ = x.Run(context.Background(), tool, "-P", "FORWARD", policy)
+		}
+	}
+	t.Cleanup(restore)
+	return restore
 }
 
 type routerEnd struct {
@@ -355,6 +385,7 @@ func TestPrivilegedRouter(t *testing.T) {
 			if err := filter.SetForward(r.f, filter.ForwardConfig{On: true, Exit: true, Routes: privAllRoutes}); err != nil {
 				t.Fatal(err)
 			}
+			restore := dockerForward(t, x)
 			fw := fwd.New(x)
 			if err := fw.Up(ctx, r.ifname, true); err != nil {
 				t.Fatal(err)
@@ -426,6 +457,7 @@ func TestPrivilegedRouter(t *testing.T) {
 				t.Fatal(err)
 			}
 			fwdUp = false
+			restore() // it is relnet that must stop forwarding now
 			if err := filter.SetForward(r.f, filter.ForwardConfig{}); err != nil {
 				t.Fatal(err)
 			}

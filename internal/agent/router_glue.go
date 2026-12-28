@@ -281,6 +281,9 @@ func (a *agent) routerOnMap(m *cc.NetMap) {
 		snat += "; IPv6 too, for its routes"
 	}
 	a.logf("relnet: subnet router: forwarding on %s, %s", a.dp.Ifname, snat)
+	if w, ok := r.fwd.(interface{ Warning() string }); ok && w.Warning() != "" {
+		a.logf("relnet: subnet router: %s", w.Warning())
+	}
 }
 
 // snatRoutes is the effective -snat-subnet-routes (M7): Options.SNAT is

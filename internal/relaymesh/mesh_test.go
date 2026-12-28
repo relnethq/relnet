@@ -379,7 +379,13 @@ func TestMESH_ExitAuthorizesAgainAndGone(t *testing.T) {
 	expectNothing(t, yr, 200*time.Millisecond)
 	// Once b allows it, it passes.
 	authB.Allow(1, x.key, y.key)
-	_ = xc.Send(y.key, []byte("ok"))
+	// b reloads what y sees in the background: until then it drops what
+	// comes, so send again as WireGuard would.
+	deadline := time.Now().Add(3 * time.Second)
+	for len(yr) == 0 && time.Now().Before(deadline) {
+		_ = xc.Send(y.key, []byte("ok"))
+		time.Sleep(10 * time.Millisecond)
+	}
 	expect(t, yr, x.key, "ok")
 }
 

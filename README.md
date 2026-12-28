@@ -7,12 +7,18 @@
 
 <p align="center">A self-hosted private network for your machines, your team and your AI agents, built on WireGuard.</p>
 
+<p align="center">
+  <a href="https://docs.relnet.dev">Documentation</a> ·
+  <a href="https://docs.relnet.dev/quickstart">Quickstart</a> ·
+  <a href="https://relnet.dev/changelog/">Changelog</a>
+</p>
+
 WireGuard encrypts and moves the packets. relnet does everything around it: keys, IP addresses, NAT traversal,
 DNS, access rules, and access that expires on its own. You run one server, install one binary on each machine, and
 manage it all from a web panel, a CLI or an API.
 
-> **Status: beta.** Expect rough edges and breaking changes. The first public release is not out yet, so for now
-> [build it from source](#build-from-source).
+> **Status: beta.** Expect rough edges and breaking changes between versions. Not ready for production yet.
+> See the [changelog](https://relnet.dev/changelog).
 
 ## How it fits together
 
@@ -195,7 +201,6 @@ sudo relnet set -exit-node exit1     # go out to the Internet through exit1 (off
 - The agent needs root, because it creates a network interface.
 - The installer uses the `userspace` backend, which does NAT traversal. The Linux kernel backend
   (`-- -backend kernel`) only connects directly.
-- Updating the server and the machines from the panel needs signed releases, which are not published yet.
 - The installer sets the server to ask GitHub for new versions once an hour. An admin can turn it off in
   **Settings → Server**, or install with `--no-update-check`.
 
@@ -240,10 +245,12 @@ For another platform, `GOOS=linux GOARCH=arm64 scripts/build.sh bin/relnet-linux
 
 ## Documentation
 
+**[docs.relnet.dev](https://docs.relnet.dev)** has the guides, how to run the server, and the
+[API reference](https://docs.relnet.dev/api).
+
 - `relnet help`, and `-h` on any command
-- [API reference](api/openapi.yaml) (OpenAPI 3.1), also served at `/v1/openapi.yaml`
+- [`api/openapi.yaml`](api/openapi.yaml) (OpenAPI 3.1), also served by your own server at `/v1/openapi.yaml`
 - [Webhook receiver example](examples/webhook-receiver)
-- In Spanish for now: [high availability](docs/OPERATIONS-HA.md) and [updates](docs/OPERATIONS-M8.md)
 
 ## Development
 

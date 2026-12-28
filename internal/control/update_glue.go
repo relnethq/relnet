@@ -411,7 +411,11 @@ const firstSelfUpdate = "v0.8.0"
 func blockedFor(n *nodeRow, m *releasesig.Manifest) *string {
 	why := blockedNoCapability
 	if !n.hasCap(capSelfUpdate) {
-		if n.AgentVersion != nil {
+		// Every M8 agent announces lan_src6, whatever its version says: the
+		// public releases started again at v0.0.0.
+		if n.hasCap(capLANSrc6) {
+			why = blockedNoSupervisor
+		} else if n.AgentVersion != nil {
 			if c, ok := buildinfo.Compare(*n.AgentVersion, firstSelfUpdate); ok && c >= 0 {
 				why = blockedNoSupervisor
 			}

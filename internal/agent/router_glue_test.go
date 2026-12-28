@@ -261,9 +261,16 @@ func TestFWRouterHeartbeat(t *testing.T) {
 	})
 	before := calls.Load()
 	for i := 0; i < 3; i++ {
-		clk.Advance(routerHeartbeat)
 		want := before + int32(i) + 1
-		eventually(t, 2*time.Second, "heartbeat", func() bool { return calls.Load() >= want })
+		// The request is counted before the loop sets its next timer: an
+		// Advance in between is lost, so advance until it beats.
+		eventually(t, 2*time.Second, "heartbeat", func() bool {
+			if calls.Load() >= want {
+				return true
+			}
+			clk.Advance(routerHeartbeat)
+			return false
+		})
 	}
 	if c := strings.Count(n.logs.String(), "approved ["); c != 1 {
 		t.Fatalf("unchanged approvals logged %d times", c)
@@ -271,6 +278,7 @@ func TestFWRouterHeartbeat(t *testing.T) {
 	if err := n.stop(); err != nil {
 		t.Fatal(err)
 	}
+	time.Sleep(50 * time.Millisecond) // a request already on its way when it stopped
 	after := calls.Load()
 	clk.Advance(time.Minute)
 	time.Sleep(50 * time.Millisecond)

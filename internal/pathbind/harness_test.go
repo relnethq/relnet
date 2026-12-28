@@ -332,6 +332,17 @@ func raceSlowdown(d time.Duration) time.Duration {
 	return d
 }
 
+// skipTimingOnMacRace skips a test that measures time on macOS with -race:
+// on GitHub's runners the detector alone takes the handshakes past their
+// bound and the bulk copies past the timeout. There they run without it: the
+// handshakes in CI, the throughput on a dev Mac.
+func skipTimingOnMacRace(t testing.TB) {
+	t.Helper()
+	if raceEnabled && runtime.GOOS == "darwin" {
+		t.Skip("measures time: on macOS it runs without -race")
+	}
+}
+
 // waitGoroutines waits until the goroutine count drops to base (+slack).
 func waitGoroutines(t testing.TB, base int) {
 	t.Helper()

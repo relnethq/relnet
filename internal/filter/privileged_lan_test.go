@@ -109,6 +109,7 @@ func TestPrivilegedLANIngress(t *testing.T) {
 			if err := filter.SetForward(r.f, filter.ForwardConfig{On: true, Exit: true, Routes: privAllRoutes}); err != nil {
 				t.Fatal(err)
 			}
+			dockerForward(t, x)
 			fw := fwd.New(x)
 			if err := fw.Up(ctx, r.ifname, true); err != nil {
 				t.Fatal(err)

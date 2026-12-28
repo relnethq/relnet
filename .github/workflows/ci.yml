@@ -47,6 +47,12 @@ jobs:
       # it under -race one bounded subset at a time.
       - name: test -race (everything but internal/e2e)
         run: go list ./... | grep -v '/internal/e2e$' | xargs go test -race -timeout 30m
+      # Not TestSpikeSP12Throughput: with the 3 cores of these runners
+      # wireguard-go's own bind doubles its speed on macOS and ours does not,
+      # so the ratio it checks fails. It runs on Linux and on a dev Mac.
+      - name: macOS, the handshake timing, without -race
+        if: runner.os == 'macOS'
+        run: go test -count=1 -timeout 10m -run '^TestCrossedHandshake$' ./internal/pathbind
       - name: e2e, whole package without -race (rootless)
         run: go test -timeout 40m ./internal/e2e
       - name: cross build
