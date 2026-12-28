@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api, ApiError, auth, UNAUTHORIZED, type Network, type Permission, type WhoAmI } from './api'
 import {
   Laptop,
@@ -13,7 +13,7 @@ import {
 import { ICON, LoadError, Logo, PageTabs, UpdateDot, type ListLoad } from './components/ui'
 import { UpdateCard } from './components/UpdateCard'
 import { UserMenu } from './components/UserMenu'
-import { useEvents, useLoad, useNow } from './hooks'
+import { useEvents, useLoad, useNow, useTitle } from './hooks'
 import { CanContext, canOf, isAdmin, type Can } from './permissions'
 import { AccessView } from './views/AccessView'
 import { Activity } from './views/Activity'
@@ -39,8 +39,8 @@ import { Webhooks } from './views/Webhooks'
 type View =
   | 'account' | 'my-machines' | 'my-access' | 'machines' | 'keys' | 'access' | 'policy' | 'users' | 'roles' | 'routes' | 'dns'
   | 'activity' | 'general' | 'tokens' | 'webhooks' | 'server'
-/** `needs` is the permission that opens the page. */
-type Page = { id: View; label: string; needs?: Permission | 'admin' }
+/** `needs` is the permission that opens the page; `title` names it in the browser tab when the label alone is vague. */
+type Page = { id: View; label: string; title?: string; needs?: Permission | 'admin' }
 type Section = { id: string; label: string; icon: LucideIcon; pages: Page[] }
 /** What every local account has; admins find the same in the other sections. */
 const PERSONAL: Section[] = [
@@ -92,7 +92,7 @@ const SECTIONS: Section[] = [
     label: 'Settings',
     icon: SettingsIcon,
     pages: [
-      { id: 'general', label: 'General', needs: 'settings:write' },
+      { id: 'general', label: 'General', title: 'Network settings', needs: 'settings:write' },
       { id: 'tokens', label: 'API tokens', needs: 'admin' },
       { id: 'webhooks', label: 'Webhooks', needs: 'webhooks:read' },
       { id: 'activity', label: 'Activity', needs: 'activity:read' },
@@ -170,13 +170,19 @@ export function App() {
     check()
   }, [check])
 
-  if (path === '/setup') return <Setup onDone={enter} />
-  if (path === '/invite') return <AcceptInvite onDone={enter} />
-  if (path === '/reset') return <ResetPassword onDone={enter} />
+  if (path === '/setup') return <Titled title="Set up"><Setup onDone={enter} /></Titled>
+  if (path === '/invite') return <Titled title="Accept invitation"><AcceptInvite onDone={enter} /></Titled>
+  if (path === '/reset') return <Titled title="New password"><ResetPassword onDone={enter} /></Titled>
   if (session.state === 'loading') return <Splash />
-  if (session.state === 'error') return <Unreachable message={session.message} onRetry={() => (setSession({ state: 'loading' }), check())} />
-  if (session.state === 'out') return <SignIn onSignedIn={check} />
+  if (session.state === 'error') return <Titled title="Can't reach the server"><Unreachable message={session.message} onRetry={() => (setSession({ state: 'loading' }), check())} /></Titled>
+  if (session.state === 'out') return <Titled title="Sign in"><SignIn onSignedIn={check} /></Titled>
   return <Dashboard who={session.who} onSignOut={signOut} onRecheck={recheck} />
+}
+
+/** A screen outside the dashboard, with its name in the browser tab. */
+function Titled({ title, children }: { title: string; children: ReactNode }) {
+  useTitle(title)
+  return children
 }
 
 /** While the panel asks who is signed in, or for the network: the mark, not a blank page. */
@@ -214,7 +220,8 @@ function Dashboard({ who, onSignOut, onRecheck }: { who: WhoAmI; onSignOut: () =
   const [route, setRoute] = useState(routeFromHash)
   // Anything else in the URL (or a page they may not see) is their first page.
   const section = route.view === 'account' && who.user?.role ? ACCOUNT : sections.find((s) => s.pages.some((p) => p.id === route.view)) ?? sections[0]
-  const view = (section.pages.find((p) => p.id === route.view) ?? section.pages[0]).id
+  const page = section.pages.find((p) => p.id === route.view) ?? section.pages[0]
+  const view = page.id
   useEffect(() => {
     if (!route.view || route.view === view) return
     history.replaceState(null, '', `#/${view}`)
@@ -302,8 +309,12 @@ function Dashboard({ who, onSignOut, onRecheck }: { who: WhoAmI; onSignOut: () =
   const loadError = ownList ? undefined : machines.error ?? access.error ?? keys.error
 
   // First run: no dashboard until the server has its network.
+  const firstRun = !!networks.data && !network && serverWide && admin
+  const machine = view === 'machines' && route.id ? machines.data?.find((m) => m.ip === route.id || m.id === route.id) : undefined
+  useTitle(firstRun ? 'Create your network' : (machine?.name ?? page.title ?? page.label))
+
   if (!networks.data && !networks.error) return <Splash />
-  if (networks.data && !network && serverWide && admin) {
+  if (firstRun) {
     return (
       <CreateNetwork
         onCreated={() => {
@@ -389,7 +400,7 @@ function Dashboard({ who, onSignOut, onRecheck }: { who: WhoAmI; onSignOut: () =
         {network && view === 'machines' && route.id && (
           <MachinePage
             network={network}
-            machine={machines.data?.find((m) => m.ip === route.id || m.id === route.id)}
+            machine={machine}
             machines={machines.data ?? []}
             loading={machines.data === undefined}
             access={access.data ?? []}

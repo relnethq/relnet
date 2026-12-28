@@ -29,6 +29,13 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
   return { data, error, loading, reload: load }
 }
 
+/** The browser tab's title: "Routes - Relnet". */
+export function useTitle(page: string) {
+  useEffect(() => {
+    document.title = `${page} - Relnet`
+  }, [page])
+}
+
 /** Re-renders every `ms` so relative times stay fresh. */
 export function useNow(ms = 1000): number {
   const [now, setNow] = useState(() => Date.now())
