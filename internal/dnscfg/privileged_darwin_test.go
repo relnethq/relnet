@@ -127,6 +127,9 @@ func TestPrivilegedResolverDir(t *testing.T) {
 		t.Cleanup(func() { os.Remove(p) })
 	}
 	foreign := "# not relnet\nnameserver 127.77.0.99\n"
+	if err := os.Mkdir("/etc/resolver", 0o755); err == nil { // a clean macOS does not have it
+		t.Cleanup(func() { os.Remove("/etc/resolver") })
+	}
 	must(t, os.WriteFile("/etc/resolver/foreign."+testDomain, []byte(foreign), 0o644))
 
 	c, err := New(execx.New(), "/")

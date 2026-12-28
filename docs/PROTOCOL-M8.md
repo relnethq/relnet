@@ -143,8 +143,8 @@ sig <base64 estándar de los 64 bytes de ed25519>
 - `POST` sin `version` = la release verificada más nueva. `409 update_not_available` si no la hay, si el
   nodo ya la ejecuta o si está bloqueado; `409 bad_signature` si lo único que ofrece el origen no verifica.
   **Una versión más vieja solo si el admin la nombra**; entonces el mapa lleva `downgrade: true`.
-- `Node.update_blocked`: `no_capability` = agente anterior a v0.8.0 o que no dice su versión;
-  `no_supervisor` = `agent_version` ≥ v0.8.0 sin `self_update`; `no_asset` = la release no tiene binario
+- `Node.update_blocked`: `no_capability` = agente anterior a M8 o que no dice nada;
+  `no_supervisor` = agente M8 (anuncia `lan_src6`, o `agent_version` ≥ v0.8.0) sin `self_update`; `no_asset` = la release no tiene binario
   para su plataforma (`Node.os`). Sin consultas a la BD.
 - Un nodo deshabilitado también recibe su actualización.
 

@@ -82,6 +82,9 @@ type forwarder struct {
 	// fwd6Via: SetVia turned IPv6 forwarding on, for the translator alone
 	// (v6 is false: no NAT66, no exit).
 	fwd6Via bool
+	// The chain in iptables / ip6tables is loaded (firewall_linux.go).
+	fw4, fw6 bool
+	warning  string
 }
 
 func natTable(ifname string) string {
@@ -151,6 +154,7 @@ func (f *forwarder) UpWith(ctx context.Context, c Config) (err error) {
 			return err
 		}
 	}
+	f.syncFirewall(ctx)
 	return nil
 }
 
@@ -573,8 +577,10 @@ func (f *forwarder) SetVia(ctx context.Context, tun string) error {
 			return errors.Join(err, uerr) // f.via stays: Down or SetVia("") removes it
 		}
 		f.via = ""
+		return err
 	}
-	return err
+	f.syncFirewall(ctx)
+	return nil
 }
 
 func (f *forwarder) viaOff(ctx context.Context) error {
@@ -588,6 +594,7 @@ func (f *forwarder) viaOff(ctx context.Context) error {
 		return err
 	}
 	f.via = ""
+	f.syncFirewall(ctx)
 	if f.nat6 {
 		return f.masquerade6(ctx, f.ifname)
 	}
@@ -629,6 +636,19 @@ func (f *forwarder) down(ctx context.Context) error {
 	}
 	if err := f.restore6(ctx); err != nil {
 		errs = append(errs, err)
+	}
+	for _, t := range []struct {
+		tool string
+		on   *bool
+	}{{"iptables", &f.fw4}, {"ip6tables", &f.fw6}} {
+		if !*t.on {
+			continue
+		}
+		if err := f.firewallOff(ctx, t.tool); err != nil {
+			errs = append(errs, err)
+		} else {
+			*t.on = false
+		}
 	}
 	if f.nat6 {
 		if err := f.unmasquerade6(ctx); err != nil {

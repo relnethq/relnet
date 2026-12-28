@@ -389,7 +389,16 @@ func TestUPD_InstallRefusesWritableDirs(t *testing.T) {
 			put(t, p.Launcher, "", 0o755)
 			_ = os.Chmod(filepath.Dir(p.Launcher), 0o757)
 		},
-		"not root's": func(s *service, p Paths) { u := *s.owner + 1; s.owner = &u },
+		"not root's": func(s *service, p Paths) {
+			if os.Getuid() == 0 { // root's own directories are always fine: give it away
+				if err := os.Chown(filepath.Dir(p.Binary), 1, -1); err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			u := *s.owner + 1
+			s.owner = &u
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p, x := testPaths(t), &execfake.Runner{}
