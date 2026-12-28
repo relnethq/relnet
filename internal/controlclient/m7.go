@@ -25,6 +25,20 @@ type Release struct {
 	Manifest *string `json:"manifest"`
 	Cached   bool    `json:"cached"`
 	Verified bool    `json:"verified"`
+	// SelfUpdate is the update of the server from the panel (nil = it has
+	// no updater).
+	SelfUpdate *ServerUpdate `json:"self_update"`
+	// Switchable: the check is turned on and off from the panel.
+	Switchable bool `json:"switchable"`
+}
+
+// ServerUpdate is the last update of the control ordered from the panel.
+type ServerUpdate struct {
+	State   string     `json:"state"`
+	Version *string    `json:"version"`
+	Percent int        `json:"percent"`
+	Error   *string    `json:"error"`
+	At      *time.Time `json:"at"`
 }
 
 // Release is GET /v1/server/release (server-scoped token).

@@ -194,6 +194,8 @@ func runControl(args []string) {
 		// M7
 		UpdateCheck: *updateCheck, UpdateCheckURL: *updateCheckURL,
 		UpdateSource: *updateSource, UpdateVerifier: releasesig.Compiled(), // M8
+		// Set by the unit the installer writes.
+		UpdateRequest: os.Getenv("RELNET_UPDATE_REQUEST"), UpdateStatus: os.Getenv("RELNET_UPDATE_STATUS"),
 		PublicURL: of.publicURL, Panel: panelHandler(*panelOn),
 		SingleNetwork: true, // one network per server (no flag)
 	})

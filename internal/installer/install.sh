@@ -35,8 +35,18 @@ UNIT=$ROOT/etc/systemd/system/relnet-control.service
 SERVICE=relnet-control
 AGENT_UNIT=$ROOT/etc/systemd/system/relnet.service # relnet service install
 AGENT_SERVICE=relnet
+# Updates ordered from the panel: the control (not root) leaves the version in
+# REQUEST; a unit of its own runs this script as root (--from-panel), which
+# says how it goes in UPD/status. Root writes nothing in DATA, which is the
+# control's user's: a link left there would send it anywhere.
+REQUEST=$DATA/update.request
+UPD=$ROOT/var/lib/relnet-update
+UPDATER=relnet-control-update
+UPDATER_UNITS=$ROOT/etc/systemd/system/$UPDATER
+# Where the control looks for new releases (its -update-source).
+UPDATE_SOURCE=${RELNET_UPDATE_SOURCE:-https://github.com/relnethq/relnet/releases/latest/download/manifest.json}
 
-NAME='' AGENT='' DOMAIN='' EMAIL='' TLS='' CERT='' KEY='' BINARY='' YES='' UNINSTALL='' PURGE='' DOWNLOAD='' SKIPSIG='' ASKKEY=''
+NAME='' AGENT='' DOMAIN='' EMAIL='' TLS='' CERT='' KEY='' BINARY='' YES='' UNINSTALL='' PURGE='' DOWNLOAD='' SKIPSIG='' ASKKEY='' NOCHECK='' PANEL='' WRITEUNITS='' DIED=''
 
 # ---- output ----
 
@@ -49,6 +59,7 @@ step() { printf '%s==>%s %s\n' "$C" "$N" "$*"; }
 ok() { printf '  %s✓%s %s\n' "$G" "$N" "$*"; }
 warn() { printf '  %s!%s %s\n' "$Y" "$N" "$*" >&2; }
 die() {
+	DIED=$*
 	printf '%serror:%s %s\n' "$R" "$N" "$*" >&2
 	exit 1
 }
@@ -105,6 +116,8 @@ Running it again updates relnet and keeps the data. Options:
   --download FILE      only download and verify the binary into FILE (no root)
   --insecure-skip-signature
                        install even if the release signature cannot be checked
+  --no-update-check    control: never ask GitHub for new versions (by default it
+                       asks once an hour, and the panel offers the update)
   --yes                no questions (needs --domain)
   --uninstall          stop and remove the service and binary (data stays)
   --purge              with --uninstall: remove the data too (asks first;
@@ -131,6 +144,9 @@ while [ $# -gt 0 ]; do
 	--name) NAME=${2:-}; shift ;;
 	--agent) AGENT=1 ;;
 	--ask-key) ASKKEY=1 ;;
+	--no-update-check) NOCHECK=1 ;;
+	--from-panel) PANEL=1 ;;       # internal: the updater unit
+	--write-units) WRITEUNITS=1 ;; # internal: the control's units of this version
 	--auth-key-file) KEYFILE=${2:-}; shift ;;
 	--yes | -y) YES=1 ;;
 	--uninstall) UNINSTALL=1 ;;
@@ -237,6 +253,30 @@ sha256_of() {
 	printf '%s' "${_sum%% *}"
 }
 
+# download_progress URL FILE: writes the percentage of FILE to the status, in
+# the background, until progress_stop.
+PROGRESS=
+download_progress() {
+	size=$(fetch -I "$1" 2>/dev/null | tr -d '\r' | sed -n 's/^[Cc]ontent-[Ll]ength: *\([0-9]\{1,12\}\)$/\1/p' | tail -n 1) || size=
+	[ "${size:-0}" -gt 0 ] || return 0
+	(
+		trap - EXIT
+		while sleep 1; do
+			have=$(wc -c <"$2" 2>/dev/null | tr -d ' ') || have=0
+			pct=$((${have:-0} * 100 / size))
+			[ "$pct" -le 99 ] || pct=99
+			put_status downloading "$pct"
+		done
+	) &
+	PROGRESS=$!
+}
+progress_stop() {
+	[ -n "$PROGRESS" ] || return 0
+	kill "$PROGRESS" 2>/dev/null || true
+	wait "$PROGRESS" 2>/dev/null || true
+	PROGRESS=
+}
+
 fetch_binary() { # fetch_binary DEST
 	if [ -n "$BINARY" ]; then
 		[ -f "$BINARY" ] || die "--binary $BINARY: no such file"
@@ -254,7 +294,9 @@ fetch_binary() { # fetch_binary DEST
 	url="$BASE_URL/relnet/$VERSION"
 	file="relnet_${VERSION}_${OS}_$ARCH" # scripts/build-release.sh
 	step "Downloading relnet $VERSION ($OS/$ARCH)"
+	[ -z "$PANEL" ] || download_progress "$url/$file" "$1"
 	fetch "$url/$file" -o "$1" || die "download failed: $url/$file"
+	progress_stop
 	got=$(sha256_of "$1")
 
 	if [ -z "$RELEASE_KEYS" ]; then
@@ -304,6 +346,54 @@ else
 	die "run as root (or install sudo)"
 fi
 run() { $SUDO "$@"; }
+
+# ---- an update ordered from the panel ----
+
+# put_status STATE [PERCENT] [ERROR]: what the control tells the panel
+# (internal/control/self_update.go reads it).
+put_status() {
+	run install -d -m 0755 "$UPD"
+	printf 'state %s\nversion %s\npercent %s\nat %s\nerror %s\n' "$1" "$VERSION" "${2:-0}" "$(date +%s)" "$(printf '%s' "${3:-}" | tr '\n' ' ')" |
+		run tee "$UPD/status.tmp" >/dev/null
+	run mv -f "$UPD/status.tmp" "$UPD/status"
+}
+as_relnet() { run runuser -u relnet -- "$@"; }
+
+if [ -n "$PANEL" ]; then
+	# Read as the control's user (the file may be a link), and taken away
+	# first: the path unit starts this again while it is there.
+	VERSION=$(as_relnet head -c 64 "$REQUEST" 2>/dev/null) || VERSION=
+	run rm -f "$REQUEST"
+	printf '%s\n' "$VERSION" | grep -Eqx 'v[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}' || {
+		VERSION=
+		die "no valid version in $REQUEST"
+	}
+	SWAPPED='' STOPPED=''
+	panel_exit() {
+		rc=$?
+		trap - EXIT
+		progress_stop
+		if [ $rc -ne 0 ]; then
+			why=${DIED:-"it stopped halfway: journalctl -u $UPDATER"}
+			[ -z "$STOPPED" ] || control_rollback || why="$why; and the previous version did not come back: journalctl -u $SERVICE"
+			put_status failed 0 "$why" || true
+		fi
+		rm -rf "$TMP"
+		exit $rc
+	}
+	trap panel_exit EXIT
+	trap 'exit 1' INT TERM
+	put_status downloading 0
+	[ -f "$UNIT" ] && [ -f "$CONF/control.env" ] || die "the control server is not installed here"
+	# What the panel orders is always checked: whoever controls the control's
+	# user must not choose what root installs.
+	[ -n "$RELEASE_KEYS" ] || die "this build has no release key, so it cannot check the new version"
+	SKIPSIG='' BINARY=''
+	cur=$("$BIN" version 2>/dev/null) || cur=
+	printf '%s\n' "$cur" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+' || die "the installed version (${cur:-unknown}) is not a release"
+	newest=$(printf '%s\n%s\n' "$cur" "$VERSION" | sort -V | tail -n 1)
+	[ "$VERSION" != "$cur" ] && [ "$newest" = "$VERSION" ] || die "$VERSION is not newer than $cur"
+fi
 
 # ---- the auth key ----
 
@@ -388,11 +478,13 @@ if [ -n "$UNINSTALL" ]; then
 	fi
 	if [ -f "$UNIT" ]; then
 		run systemctl disable --now "$SERVICE" >/dev/null 2>&1 || true
-		run rm -f "$UNIT"
+		run systemctl disable --now "$UPDATER.path" >/dev/null 2>&1 || true
+		run rm -f "$UNIT" "$UPDATER_UNITS.path" "$UPDATER_UNITS.service"
+		run rm -rf "$UPD"
 		run systemctl daemon-reload
 		ok "service $SERVICE removed"
 	fi
-	run rm -f "$PREFIX/relnet" "$BIN"
+	run rm -f "$PREFIX/relnet" "$BIN" "$BIN.new" "$BIN.control-old"
 	run rmdir "$LIBEXEC" 2>/dev/null || true
 	ok "binary removed"
 	if [ -n "$PURGE" ]; then
@@ -407,8 +499,10 @@ fi
 
 # ---- the binary ----
 
-fetch_binary "$TMP/relnet"
-chmod 0755 "$TMP/relnet"
+if [ -z "$WRITEUNITS" ]; then
+	fetch_binary "$TMP/relnet"
+	chmod 0755 "$TMP/relnet"
+fi
 
 # uid_mode PATH: its owner's uid and its octal mode.
 uid_mode() {
@@ -583,8 +677,29 @@ fi
 # ---- update ----
 
 # control_unit writes the control's systemd unit (again on every update: the
-# binary's path may have changed).
+# binary's path may have changed), and the two of the updater.
 control_unit() {
+	run tee "$UPDATER_UNITS.path" >/dev/null <<EOF
+[Unit]
+Description=relnet control server: updates ordered from the panel
+
+[Path]
+PathExists=$REQUEST
+
+[Install]
+WantedBy=multi-user.target
+EOF
+	# The installer inside the installed binary, with its release keys.
+	run tee "$UPDATER_UNITS.service" >/dev/null <<EOF
+[Unit]
+Description=relnet control server: install the version ordered from the panel
+
+[Service]
+Type=oneshot
+RuntimeDirectory=$UPDATER
+Environment=RELNET_BASE_URL=$BASE_URL
+ExecStart=/bin/sh -c '"$BIN" release install-script >/run/$UPDATER/install.sh && exec sh /run/$UPDATER/install.sh --from-panel'
+EOF
 	run tee "$UNIT" >/dev/null <<EOF
 [Unit]
 Description=relnet control server
@@ -596,6 +711,8 @@ Wants=network-online.target
 User=relnet
 Group=relnet
 EnvironmentFile=$CONF/control.env
+Environment=RELNET_UPDATE_REQUEST=$REQUEST
+Environment=RELNET_UPDATE_STATUS=$UPD/status
 ExecStart=$BIN control \$RELNET_ARGS
 WorkingDirectory=$DATA
 Restart=on-failure
@@ -612,6 +729,55 @@ LimitNOFILE=65536
 [Install]
 WantedBy=multi-user.target
 EOF
+}
+
+if [ -n "$WRITEUNITS" ]; then
+	control_unit
+	run systemctl daemon-reload
+	exit 0
+fi
+
+# update_args: the control's flags for new releases.
+update_args() {
+	if [ -n "$NOCHECK" ]; then printf '%s' "-update-check=false"; else printf '%s' "-update-source $UPDATE_SOURCE"; fi
+}
+say_check() { ok "asks GitHub for new versions once an hour (turn it off in the panel: Settings, Server)"; }
+
+# control_healthy: the control answers on this machine, and is $VERSION.
+control_healthy() {
+	listen=$(printf ' %s ' "$cur_args" | sed -n 's/.* -listen \([^ ]*\) .*/\1/p')
+	[ -n "$listen" ] || listen=:443 # -acme-domain's default
+	host=${listen%:*}
+	case $host in '' | 0.0.0.0 | '[::]') host=127.0.0.1 ;; esac
+	scheme=https
+	[ "$cur_tls" != proxy ] || scheme=http
+	curl -fsSk --noproxy '*' --max-time 5 --connect-to "::$host:${listen##*:}" "$scheme://$cur_domain/healthz" 2>/dev/null |
+		grep -qF "\"version\":\"$1\""
+}
+
+wait_healthy() { # wait_healthy VERSION: up to two minutes (migrations)
+	i=0
+	until control_healthy "$1"; do
+		i=$((i + 1))
+		restarts=$(run systemctl show -p NRestarts --value "$SERVICE" 2>/dev/null) || restarts=0
+		if [ $i -ge 60 ] || [ "${restarts:-0}" -ge 3 ] || run systemctl is-failed --quiet "$SERVICE"; then return 1; fi
+		sleep 2
+	done
+}
+
+# control_rollback: the binary, the units and the database of before.
+control_rollback() {
+	step "Going back to $cur"
+	run systemctl stop "$SERVICE" || true
+	if [ -n "$SWAPPED" ]; then
+		run mv -f "$BIN.control-old" "$BIN" || return 1
+		# A migration cannot be undone, only put back.
+		as_relnet sh -c 'rm -f "$1/relnet.db" "$1/relnet.db-wal" "$1/relnet.db-shm" && cp -p "$1"/update-backup/relnet.db* "$1/"' sh "$DATA" || return 1
+		control_unit
+		run systemctl daemon-reload
+	fi
+	run systemctl reset-failed "$SERVICE" 2>/dev/null || true
+	run systemctl start "$SERVICE" && wait_healthy "$cur"
 }
 
 if [ -f "$UNIT" ] && [ -f "$CONF/control.env" ]; then
@@ -632,8 +798,44 @@ if [ -f "$UNIT" ] && [ -f "$CONF/control.env" ]; then
 		{ [ -n "$EMAIL" ] && [ "$EMAIL" != "$cur_email" ]; }; then
 		die "relnet is already installed here with --tls $cur_tls --domain $cur_domain${cur_email:+ --email $cur_email}, and running the installer again only updates it: nothing was changed. To change them: run it with --uninstall (the data stays), then again with the new options"
 	fi
+	if [ -n "$PANEL" ]; then
+		case " $cur_args " in
+		*" -db $DATA/relnet.db "*) ;;
+		*) die "only a server with its SQLite database in $DATA is updated from the panel; run the installer" ;;
+		esac
+		put_status installing 100
+		root_only "$LIBEXEC" || die "$LIBEXEC is not only root's"
+		run install -m 0755 "$TMP/relnet" "$BIN.new"
+		[ "$("$BIN.new" version 2>/dev/null)" = "$VERSION" ] || die "the new binary does not run on this machine"
+		STOPPED=1
+		run systemctl stop "$SERVICE"
+		as_relnet sh -c 'umask 077; rm -rf "$1/update-backup" && mkdir "$1/update-backup" && cp -p "$1"/relnet.db* "$1/update-backup/"' sh "$DATA" ||
+			die "the database could not be copied first (is the disk full?)"
+		run cp -p "$BIN" "$BIN.control-old"
+		SWAPPED=1
+		run mv -f "$BIN.new" "$BIN"
+		# The new version's units, from its own installer.
+		"$BIN" release install-script >"$TMP/new.sh" && sh "$TMP/new.sh" --write-units || die "$VERSION could not write its service"
+		run systemctl reset-failed "$SERVICE" 2>/dev/null || true # its starts of before do not count
+		run systemctl start "$SERVICE" || die "$VERSION did not start"
+		wait_healthy "$VERSION" || die "$VERSION did not answer"
+		STOPPED=''
+		run rm -f "$BIN.control-old"
+		put_status "done" 100
+		ok "relnet $VERSION is running; the database of before is in $DATA/update-backup"
+		exit 0
+	fi
 	step "Updating relnet"
 	install_binary
+	case " $cur_args " in
+	*" -update-"*) [ -z "$NOCHECK" ] || warn "--no-update-check: to change it, edit RELNET_ARGS in $CONF/control.env" ;;
+	*)
+		# Installed before the panel offered updates.
+		check=$(update_args)
+		run sed -i "s#^RELNET_ARGS=\"\(.*\)\"\$#RELNET_ARGS=\"\1 $check\"#" "$CONF/control.env"
+		[ -n "$NOCHECK" ] || say_check
+		;;
+	esac
 	if [ "$cur_tls" = own ] && [ -n "$CERT$KEY" ]; then
 		[ -f "$CERT" ] && [ -f "$KEY" ] || die "--cert and --key: both, and existing files"
 		run install -m 0640 -g relnet "$CERT" "$CONF/tls.crt"
@@ -643,6 +845,7 @@ if [ -f "$UNIT" ] && [ -f "$CONF/control.env" ]; then
 	control_unit
 	run systemctl daemon-reload
 	run systemctl restart "$SERVICE"
+	run systemctl enable --now "$UPDATER.path" >/dev/null 2>&1 || warn "$UPDATER.path did not start: the panel cannot update this server"
 	sleep 2
 	if run systemctl is-active --quiet "$SERVICE"; then
 		ok "relnet updated and running"
@@ -747,13 +950,16 @@ own)
 	args="$args -listen :443 -public-url $PUBLIC_URL -tls-cert $CONF/tls.crt -tls-key $CONF/tls.key"
 	;;
 esac
+args="$args $(update_args)"
 
 printf '# relnet control flags (relnet control -h). Re-run the installer to update.\nRELNET_ARGS="%s"\nRELNET_PUBLIC_URL="%s"\n' "$args" "$PUBLIC_URL" |
 	run tee "$CONF/control.env" >/dev/null
 control_unit
 ok "service $SERVICE"
+[ -n "$NOCHECK" ] || say_check
 run systemctl daemon-reload
 run systemctl enable --now "$SERVICE" >/dev/null 2>&1 || die "the service did not start: journalctl -u $SERVICE -n 50"
+run systemctl enable --now "$UPDATER.path" >/dev/null 2>&1 || warn "$UPDATER.path did not start: the panel cannot update this server"
 
 # ---- wait ----
 
@@ -806,6 +1012,6 @@ printf '  Open in the firewall: %s' "$([ "$TLS" = proxy ] || echo "443/tcp, ")"
 [ "$TLS" = acme ] && printf '80/tcp, '
 printf '3478/udp (STUN)\n'
 printf '  Logs:      journalctl -u %s -f\n' "$SERVICE"
-printf '  Update:    run this installer again\n'
+printf '  Update:    from the panel, or run this installer again\n'
 printf '  Uninstall: curl -fsSL %s/install | sh -s -- --uninstall\n' "$BASE_URL"
 printf '%s%s%s\n\n' "$DIM" "$line" "$N"

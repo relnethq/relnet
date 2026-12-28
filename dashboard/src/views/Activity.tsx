@@ -48,6 +48,8 @@ export const EVENT_COLOR: Record<string, string> = {
   'role.deleted': RED,
   'webhook.disabled': AMBER,
   'server.leader_changed': AMBER,
+  'server.update_requested': INDIGO,
+  'server.update_check_changed': INDIGO,
   'server.relay_link_changed': AMBER,
 }
 
@@ -189,6 +191,10 @@ export function describe(e: RelnetEvent): string {
       if (d.via === 'server') return `Two-factor sign-in of ${s(d.email)} was turned off on the server`
       if (d.via === 'admin') return `${actor(s(d.by))} turned off two-factor sign-in for ${s(d.email)}`
       return `${s(d.email)} turned off two-factor sign-in`
+    case 'server.update_check_changed':
+      return `${actor(s(d.by))} turned ${d.enabled ? 'on' : 'off'} the search for new relnet versions`
+    case 'server.update_requested':
+      return `${actor(s(d.by))} asked to update this server from ${s(d.previous_version)} to ${s(d.version)}`
     case 'role.created':
       return `Role ${s(d.name)} created by ${actor(s(d.by))}`
     case 'role.updated':

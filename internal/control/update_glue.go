@@ -41,6 +41,7 @@ const (
 	// meta.update_source is the sourceState; meta["release_manifest:<v>"]
 	// the signedManifest of every version stored.
 	metaUpdateSource    = "update_source"
+	metaUpdateCheck     = "update_check" // false = turned off in the panel (setUpdateCheck)
 	metaReleaseManifest = "release_manifest:"
 	// meta["update_order:<node id>"] is the updateOrder of its last update,
 	// meta["rollout:<network id>"] the rollout of a network with
@@ -96,11 +97,17 @@ type updateState struct {
 	readAt time.Time            // domain clock; zero = never
 
 	rereading atomic.Bool
+
+	// off: an admin turned the check off in the panel (cache of
+	// meta.update_check); wake makes runUpdates look at it again.
+	off  atomic.Bool
+	wake chan struct{}
 }
 
 // initUpdates creates it from the Config (New).
 func (s *Server) initUpdates() {
-	s.updates = &updateState{reads: make(chan struct{}, blobReads), downloads: make(chan struct{}, maxDownloads)}
+	s.updates = &updateState{reads: make(chan struct{}, blobReads), downloads: make(chan struct{}, maxDownloads),
+		wake: make(chan struct{}, 1)}
 	if s.updateSource != "" {
 		s.updates.src, s.updates.srcErr = parseUpdateSource(s.updateSource, s.releaseCfg.client)
 	}
@@ -121,6 +128,11 @@ func (u *updateState) cached() (sourceState, *releasesig.Manifest, time.Time) {
 // loadSource reads meta.update_source and the manifest of its latest
 // release into the cache.
 func (s *Server) loadSource(ctx context.Context, q querier) error {
+	on := true
+	if _, err := readMeta(ctx, q, metaUpdateCheck, &on); err != nil {
+		return err
+	}
+	s.updates.off.Store(!on)
 	var st sourceState
 	if _, err := readMeta(ctx, q, metaUpdateSource, &st); err != nil {
 		return err
@@ -211,6 +223,9 @@ func (s *Server) rereadSource() {
 // from the cache: it never touches the database.
 func (s *Server) sourceLatest() string {
 	s.rereadSource()
+	if s.updates.off.Load() {
+		return ""
+	}
 	st, _, _ := s.updates.cached()
 	return st.Latest
 }
@@ -238,8 +253,31 @@ func (s *Server) runUpdates(ctx context.Context) {
 	next := s.now()
 	var todo *releasesig.Manifest // verified, with binaries still missing
 	for ctx.Err() == nil {
+		if u.off.Load() {
+			// Nothing is asked until somebody turns it on, maybe in another
+			// instance.
+			var again <-chan time.Time
+			if s.dialect == dialectPostgres {
+				again = s.clock.After(releaseReread)
+			}
+			select {
+			case <-ctx.Done():
+			case <-u.wake:
+			case <-again:
+				if err := s.loadSource(ctx, s.db); err != nil && ctx.Err() == nil {
+					s.log.Printf("updates: %v", err)
+				}
+			}
+			next = s.now()
+			continue
+		}
 		if !s.now().Before(next) {
 			next = s.now().Add(sourceEvery)
+			if s.dialect == dialectPostgres { // turned off in another instance?
+				if err := s.loadSource(ctx, s.db); err == nil && u.off.Load() {
+					continue
+				}
+			}
 			todo = s.checkSource(ctx, todo)
 			s.dropOrphanOrders(ctx)
 		}
@@ -259,6 +297,7 @@ func (s *Server) runUpdates(ctx context.Context) {
 		}
 		select {
 		case <-ctx.Done():
+		case <-u.wake:
 		case <-s.clock.After(min(retry, next.Sub(s.now()))): // after storing, which takes its time
 		}
 	}
@@ -602,10 +641,19 @@ func (s *Server) releaseStored(ctx context.Context, q querier) (manifest *string
 
 // sourceRelease fills GET /v1/server/release from the cache.
 func (s *Server) sourceRelease(out *releaseJSON) {
+	out.Switchable = true
+	if s.updates.off.Load() {
+		e := releaseTurnedOff
+		out.Error = &e
+		return
+	}
 	st, _, _ := s.updates.cached()
 	out.Enabled = true
 	if st.Latest != "" {
 		out.Latest = &st.Latest
+		if page := releasePage(s.updateSource, st.Latest); page != "" {
+			out.URL = &page
+		}
 		c, ok := buildinfo.Compare(out.Current, st.Latest)
 		out.UpdateAvailable = ok && c < 0
 	}

@@ -268,7 +268,9 @@ export function RowMenu({ label, actions }: { label: string; actions: MenuAction
 }
 
 /** The tabs of the current section, shown under the page title (set by the shell). */
-export type PageTab = { id: string; label: string; on: boolean; onSelect: () => void }
+export type PageTab = { id: string; label: string; on: boolean; dot?: boolean; onSelect: () => void }
+/** Next to a label: a new relnet version is waiting there. */
+export const UpdateDot = () => <span className="update-dot" role="img" aria-label="Update available" title="Update available" />
 export const PageTabs = createContext<PageTab[]>([])
 
 /** Page title block: title, one line of description, then the section's tabs. */
@@ -285,6 +287,7 @@ export function PageHeader(props: { title: string; description: ReactNode }) {
           {tabs.map((t) => (
             <button key={t.id} role="tab" aria-selected={t.on} className={`page-tab${t.on ? ' on' : ''}`} onClick={t.onSelect}>
               {t.label}
+              {t.dot && <UpdateDot />}
             </button>
           ))}
         </div>

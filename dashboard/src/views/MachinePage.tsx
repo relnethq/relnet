@@ -8,7 +8,7 @@ import { putMachineRoutes, routesError } from './Routes'
 import { ExitNodeDialog, families, isExitPrefix } from './ExitNode'
 import './Routes.css'
 import { ALARMING, describe, EVENT_COLOR } from './Activity'
-import { isOnline, left, machineKind, osInfo, parseTags, rel, selects } from '../util'
+import { isOnline, left, machineKind, machineUpdate, osInfo, parseTags, rel, selects } from '../util'
 
 const ICON14 = { size: 14, strokeWidth: 1.75, absoluteStrokeWidth: true } as const
 
@@ -32,6 +32,7 @@ export function MachinePage(props: {
   const can = useCan()
   const canWrite = can('machines:write')
   const [editing, setEditing] = useState<null | 'name' | 'tags'>(null)
+  const [updating, setUpdating] = useState(false)
   const [value, setValue] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
@@ -80,6 +81,19 @@ export function MachinePage(props: {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
       setBusy(false)
+    }
+  }
+
+  const update = machineUpdate(m)
+  async function updateAgent() {
+    setUpdating(true)
+    try {
+      await api.updateAgent(network.name, m!.id)
+      props.onChanged()
+    } catch (err) {
+      notify('Could not update the machine', errorText(err))
+    } finally {
+      setUpdating(false)
     }
   }
 
@@ -171,11 +185,17 @@ export function MachinePage(props: {
             {os?.kernel && <Row k="Kernel">{os.kernel}</Row>}
             <Row k="relnet version">
               {m.agent_version ?? <span className="muted">Not reported</span>}
-              {m.update_available && (
-                <span className="tint amber" style={{ marginLeft: 8 }} title="The agent runs a release older than the latest one this server knows of">
-                  Update available
+              {update.label && (
+                <span className={`tint ${update.busy ? 'indigo' : m.update?.state === 'failed' ? 'red' : 'amber'}`} style={{ marginLeft: 8 }}>
+                  {update.label}
                 </span>
               )}
+              {update.possible && canWrite && (
+                <button type="button" className="btn" style={{ marginLeft: 8 }} onClick={() => void updateAgent()} disabled={updating}>
+                  Update
+                </button>
+              )}
+              {update.label && update.why && <div className="small muted">{update.why}</div>}
             </Row>
             <Row k="Created">{rel(m.created_at, now)}</Row>
             <Row k="Last seen">{online ? 'Connected' : rel(m.last_seen_at, now)}</Row>

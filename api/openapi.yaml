@@ -2655,6 +2655,62 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
 
+    patch:
+      tags: [cluster]
+      operationId: setUpdateCheck
+      summary: Turn the search for new releases on or off (server admins, 0.12.0)
+      description: |
+        Off, the server asks `-update-source` for nothing and announces no
+        update. It survives restarts. Emits `server.update_check_changed`.
+        `409 update_check_locked` when `Release.switchable` is false: no
+        `-update-source`, or `-update-check=false`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+      responses:
+        "200":
+          description: Release status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Release" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /v1/server/update:
+    post:
+      tags: [cluster]
+      operationId: updateServer
+      summary: Update this control server to the latest release (server admins, 0.12.0)
+      description: |
+        Asks the updater the installer sets up to install `Release.latest`:
+        it checks the signature, copies the database, restarts the server
+        and goes back to the previous version if the new one does not
+        answer. Follow it in `Release.self_update`; the API does not answer
+        for a few seconds while it restarts. Emits
+        `server.update_requested`. `409 update_not_available` without an
+        updater (`self_update` null) or a newer release; `409 conflict` while
+        another update is under way.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          description: Ordered
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Release" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
   /v1/cluster/relay:
     get:
       tags: [cluster]
@@ -4176,7 +4232,7 @@ components:
                     drops: { type: integer, format: int64, description: Packets dropped (queue full, link down, denied). }
     Release:
       type: object
-      required: [enabled, current, latest, url, checked_at, error, update_available, manifest, cached, verified]
+      required: [enabled, current, latest, url, checked_at, error, update_available, manifest, cached, verified, self_update, switchable]
       description: 0.9.0, `GET /v1/server/release`.
       properties:
         enabled:
@@ -4191,6 +4247,36 @@ components:
         manifest: { type: [string, "null"], description: "0.11.0: version of the last manifest read from `-update-source` (null = none).", examples: ["v0.8.0"] }
         cached: { type: boolean, description: "0.11.0: every binary of that manifest is stored and can be served." }
         verified: { type: boolean, description: "0.11.0: its signature checks out with the control's compiled keys." }
+        self_update:
+          description: "0.12.0: the last update of this server ordered with `POST /v1/server/update`; null = it has no updater (not installed with the installer, or several instances)."
+          anyOf:
+            - $ref: "#/components/schemas/ServerSelfUpdate"
+            - type: "null"
+        switchable: { type: boolean, description: "0.12.0: `PATCH /v1/server/release` can turn the check on and off." }
+    ServerSelfUpdate:
+      type: object
+      required: [state, version, percent, error, at]
+      properties:
+        state: { type: string, enum: [none, pending, downloading, installing, done, failed] }
+        version: { type: [string, "null"], examples: ["v0.9.0"] }
+        percent: { type: integer, minimum: 0, maximum: 100, description: Of the download. }
+        error: { type: [string, "null"], description: "Why it failed; the server runs the version it had." }
+        at: { type: [string, "null"], format: date-time }
+    ServerUpdateCheckChangedData:
+      description: "`server.update_check_changed` (0.12.0)."
+      type: object
+      required: [enabled, by]
+      properties:
+        enabled: { type: boolean }
+        by: { type: string }
+    ServerUpdateRequestedData:
+      description: "`server.update_requested` (0.12.0)."
+      type: object
+      required: [version, previous_version, by]
+      properties:
+        version: { type: string }
+        previous_version: { type: string }
+        by: { type: string }
     InstanceList:
       type: object
       required: [data, next_cursor]
@@ -4841,6 +4927,8 @@ components:
         - user.totp_enabled
         - user.totp_disabled
         - role.created
+        - server.update_requested
+        - server.update_check_changed
         - role.updated
         - role.deleted
       description: |
@@ -4878,7 +4966,9 @@ components:
         (`update.error`); `node.agent_updated` → Node plus
         `previous_version`.
         0.12.0 (server-level, `network_id` null): `user.role_changed` →
-        UserRoleChangedData; `role.created`, `role.updated` and
+        UserRoleChangedData; `server.update_requested` →
+        ServerUpdateRequestedData; `server.update_check_changed` →
+        ServerUpdateCheckChangedData; `role.created`, `role.updated` and
         `role.deleted` → RoleEventData; `user.totp_enabled` and
         `user.totp_disabled` → User plus `by` (`user:<email>`,
         `token:<id>` or `server`) and `via` (`account`, `admin` or
@@ -4928,6 +5018,8 @@ components:
             - $ref: "#/components/schemas/RelayLinkChangedData"
             - $ref: "#/components/schemas/UserRoleChangedData"
             - $ref: "#/components/schemas/RoleEventData"
+            - $ref: "#/components/schemas/ServerUpdateRequestedData"
+            - $ref: "#/components/schemas/ServerUpdateCheckChangedData"
     UserRoleChangedData:
       description: "`user.role_changed` (0.12.0): the account with its new role."
       allOf:

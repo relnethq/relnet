@@ -195,7 +195,9 @@ sudo relnet set -exit-node exit1     # go out to the Internet through exit1 (off
 - The agent needs root, because it creates a network interface.
 - The installer uses the `userspace` backend, which does NAT traversal. The Linux kernel backend
   (`-- -backend kernel`) only connects directly.
-- Automatic agent updates need signed releases, which are not published yet.
+- Updating the server and the machines from the panel needs signed releases, which are not published yet.
+- The installer sets the server to ask GitHub for new versions once an hour. An admin can turn it off in
+  **Settings → Server**, or install with `--no-update-check`.
 
 ## Security
 

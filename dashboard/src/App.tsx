@@ -10,7 +10,8 @@ import {
   Users as UsersIcon,
   type LucideIcon,
 } from 'lucide-react'
-import { ICON, LoadError, Logo, PageTabs, type ListLoad } from './components/ui'
+import { ICON, LoadError, Logo, PageTabs, UpdateDot, type ListLoad } from './components/ui'
+import { UpdateCard } from './components/UpdateCard'
 import { UserMenu } from './components/UserMenu'
 import { useEvents, useLoad, useNow } from './hooks'
 import { CanContext, canOf, isAdmin, type Can } from './permissions'
@@ -222,6 +223,7 @@ function Dashboard({ who, onSignOut, onRecheck }: { who: WhoAmI; onSignOut: () =
   const [createAccess, setCreateAccess] = useState(false)
   const [createKey, setCreateKey] = useState(false)
   const [addMachine, setAddMachine] = useState(false)
+  const [updatePending, setUpdatePending] = useState(false)
 
   useEffect(() => {
     const on = () => setRoute(routeFromHash())
@@ -339,6 +341,7 @@ function Dashboard({ who, onSignOut, onRecheck }: { who: WhoAmI; onSignOut: () =
                         <x.icon {...ICON} aria-hidden="true" />
                       </span>
                       <span className="nav-label">{x.label}</span>
+                      {updatePending && x.pages.some((p) => p.id === 'server') && <UpdateDot />}
                     </button>
                   ))}
                 </div>
@@ -356,7 +359,7 @@ function Dashboard({ who, onSignOut, onRecheck }: { who: WhoAmI; onSignOut: () =
       </nav>
 
       <main className="main">
-        <PageTabs.Provider value={section.pages.map((p) => ({ id: p.id, label: p.label, on: view === p.id, onSelect: () => go(p.id) }))}>
+        <PageTabs.Provider value={section.pages.map((p) => ({ id: p.id, label: p.label, on: view === p.id, dot: updatePending && p.id === 'server', onSelect: () => go(p.id) }))}>
         <div className="main-body">
         {networks.error && <LoadError error={`Cannot reach the control API: ${networks.error}`} onRetry={reloadAll} />}
         {!networks.error && !network && !view.startsWith('my-') && view !== 'account' && (
@@ -439,6 +442,7 @@ function Dashboard({ who, onSignOut, onRecheck }: { who: WhoAmI; onSignOut: () =
         </div>
         </PageTabs.Provider>
       </main>
+      {admin && serverWide && <UpdateCard poll={poll} onPending={setUpdatePending} />}
       {network && <AddMachine open={addMachine} onClose={() => setAddMachine(false)} network={network} user={who.user} onCreated={reloadAll} />}
     </div>
     </CanContext.Provider>

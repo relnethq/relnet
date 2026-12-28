@@ -1,6 +1,9 @@
+import { useState } from 'react'
 import { ExternalLink, RefreshCw } from 'lucide-react'
 import { all, api, ApiError, req, type Release, type RelayStatus, type User } from '../api'
 import { Copyable, Empty, PageHeader } from '../components/ui'
+import { releaseChanged, showUpdateCard } from '../components/UpdateCard'
+import { errorText, notify } from '../components/dialogs'
 import { useLoad } from '../hooks'
 import { rel } from '../util'
 import type { ViewProps } from './types'
@@ -109,6 +112,8 @@ export function ServerInfo(props: ViewProps) {
     <div className="view">
       <PageHeader title="Server" description="The control server this dashboard talks to: its health, its instances and the API." />
       <div className="section-stack server-page">
+        <ReleaseCard release={release.data} error={release.error} now={now} canUpdate={props.admin && !!me.data && !me.data.network_id} onChanged={() => { release.reload(); releaseChanged() }} />
+
         <section className="section" aria-labelledby="server-health">
           <div className="server-card-head">
             <h2 id="server-health">Health</h2>
@@ -145,7 +150,6 @@ export function ServerInfo(props: ViewProps) {
           )}
         </section>
 
-        <ReleaseCard release={release.data} error={release.error} now={now} />
 
         <section className="section" aria-labelledby="server-api">
           <div className="server-card-head">
@@ -256,12 +260,31 @@ export function ServerInfo(props: ViewProps) {
 }
 
 /** GET /v1/server/release: this server's version and the latest relnet release. */
-function ReleaseCard({ release: r, error, now }: { release: Release | undefined; error: string | undefined; now: number }) {
+function ReleaseCard({ release: r, error, now, canUpdate, onChanged }: { release: Release | undefined; error: string | undefined; now: number; canUpdate: boolean; onChanged: () => void }) {
+  const [saving, setSaving] = useState(false)
+  async function search(on: boolean) {
+    setSaving(true)
+    try {
+      await api.setUpdateCheck(on)
+      onChanged()
+    } catch (e) {
+      notify('Could not change it', errorText(e))
+    } finally {
+      setSaving(false)
+    }
+  }
   return (
     <section className="section" aria-labelledby="server-release">
       <div className="server-card-head">
-        <h2 id="server-release">Version</h2>
-        {r?.update_available && <span className="tint amber">Update available</span>}
+        <h2 id="server-release">Updates</h2>
+        {r?.update_available &&
+          (canUpdate ? (
+            <button type="button" className="btn primary" onClick={showUpdateCard}>
+              Update…
+            </button>
+          ) : (
+            <span className="tint amber">Update available</span>
+          ))}
       </div>
       {error && !r ? (
         <p className="small muted" style={{ margin: 0 }}>
@@ -294,7 +317,16 @@ function ReleaseCard({ release: r, error, now }: { release: Release | undefined;
             <dt>Checked</dt>
             <dd>{r.checked_at ? <span title={r.checked_at}>{rel(r.checked_at, now)}</span> : <span className="muted">Never</span>}</dd>
           </dl>
-          {r.error && <p className="small muted" style={{ margin: 0 }}>{r.enabled ? `Last check failed: ${r.error}` : `Update check off: ${r.error}.`}</p>}
+          {r.error && r.enabled && <p className="small muted" style={{ margin: 0 }}>Last check failed: {r.error}</p>}
+          <label className="check">
+            <input type="checkbox" checked={r.enabled} disabled={!canUpdate || !r.switchable || saving} onChange={(e) => void search(e.target.checked)} />
+            Look for new versions
+          </label>
+          <p className="small muted" style={{ margin: 0 }}>
+            {r.enabled || r.switchable
+              ? 'Asks for the latest release once an hour. It sends this server\'s version, nothing about your network.'
+              : `It cannot be turned on from here: ${r.error ?? 'not configured'}.`}
+          </p>
           {r.enabled && !r.error && !r.update_available && r.latest && (
             <p className="small muted" style={{ margin: 0 }}>
               Up to date. Machines running an older release show “Update” in Machines.

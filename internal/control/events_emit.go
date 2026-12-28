@@ -58,7 +58,11 @@ const (
 	EventNodeUpdateRequested = "node.update_requested" // Node (update.target; by: user:<email> | token:<id> | auto)
 	EventNodeUpdateFailed    = "node.update_failed"    // Node (update.error)
 	EventNodeAgentUpdated    = "node.agent_updated"    // Node + previous_version
-	EventAccessUpdated       = "access.updated"        // Access (PATCH .../access/{id})
+	// {version, previous_version, by}: from the panel (server-level event).
+	EventServerUpdateRequested = "server.update_requested"
+	// {enabled, by}: looking for new versions, on or off (server-level event).
+	EventServerUpdateCheckChanged = "server.update_check_changed"
+	EventAccessUpdated            = "access.updated" // Access (PATCH .../access/{id})
 )
 
 // user.updated sources (data.source, M6).
@@ -91,7 +95,7 @@ var EventTypes = []string{
 	EventUserGroupsRefreshFailed, EventServerRelayLinkChanged,
 	EventUserRoleChanged, EventUserPasswordChanged, EventUserPasswordResetCreated, EventUserTOTPEnabled, EventUserTOTPDisabled, EventRoleCreated, EventRoleUpdated, EventRoleDeleted,
 	EventNodeUpdateRequested, EventNodeUpdateFailed, EventNodeAgentUpdated,
-	EventAccessUpdated,
+	EventAccessUpdated, EventServerUpdateRequested, EventServerUpdateCheckChanged,
 }
 
 // Reasons of node.removed (data.reason).

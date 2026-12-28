@@ -81,6 +81,10 @@ export interface Machine {
   os?: string | null
   /** 0.9.0: the agent runs a release older than the latest one the control knows of. */
   update_available?: boolean
+  /** 0.11.0: its last update. */
+  update?: { target: string | null; state: 'none' | 'pending' | 'downloading' | 'applying' | 'done' | 'failed'; error: string | null; at: string | null }
+  /** 0.11.0: why it cannot be updated from here (null = it can). */
+  update_blocked?: string | null
   key_expires_at?: string | null
   /** `user:<email>` of the person who enrolled it through SSO (M4). */
   owner?: string | null
@@ -255,6 +259,19 @@ export interface Release {
   checked_at: string | null
   error: string | null
   update_available: boolean
+  /** 0.12.0: the last update ordered from the panel; null = this server has no updater. */
+  self_update?: SelfUpdate | null
+  /** 0.12.0: the check can be turned on and off from here. */
+  switchable?: boolean
+}
+
+export interface SelfUpdate {
+  state: 'none' | 'pending' | 'downloading' | 'installing' | 'done' | 'failed'
+  version: string | null
+  /** Of the download. */
+  percent: number
+  error: string | null
+  at: string | null
 }
 
 /** GET /v1/server/relay (0.8.0). */
@@ -371,6 +388,8 @@ export const api = {
   networks: () => all<Network>('/v1/networks'),
 
   machines: (n: string) => all<Machine>(`${net(n)}/nodes`),
+  /** Orders the machine's agent to install the latest release. */
+  updateAgent: (n: string, id: string) => req<Machine>('POST', `${net(n)}/nodes/${id}/update`),
   updateMachine: (n: string, id: string, patch: { name?: string; tags?: string[] }) =>
     req<Machine>('PATCH', `${net(n)}/nodes/${id}`, patch),
   removeMachine: (n: string, id: string) => req<void>('DELETE', `${net(n)}/nodes/${id}`),
@@ -424,6 +443,8 @@ export const api = {
   deleteRole: (id: string) => req<void>('DELETE', `/v1/roles/${id}`),
 
   release: () => req<Release>('GET', '/v1/server/release'),
+  setUpdateCheck: (enabled: boolean) => req<Release>('PATCH', '/v1/server/release', { enabled }),
+  updateServer: () => req<Release>('POST', '/v1/server/update'),
   relay: () => req<RelayStatus>('GET', '/v1/server/relay'),
 
   access: (n: string) => all<Access>(`${net(n)}/access`),

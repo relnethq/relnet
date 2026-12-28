@@ -91,3 +91,21 @@ export function selects(sel: string, m: Machine): boolean {
   if (sel.startsWith('tag:')) return m.tags.includes(sel.slice(4))
   return m.subject != null && sel === m.subject
 }
+
+type Updatable = { update_available?: boolean; update_blocked?: string | null; update?: { target: string | null; state: string; error: string | null } }
+
+/** The machine's update as the lists show it: under way, possible from here, or neither. */
+export function machineUpdate(m: Updatable): { busy: boolean; possible: boolean; label?: string; why?: string } {
+  const u = m.update
+  const busy = u?.state === 'pending' || u?.state === 'downloading' || u?.state === 'applying'
+  if (busy) return { busy, possible: false, label: u!.state === 'pending' ? 'Update ordered' : 'Updating…', why: u!.state === 'pending' ? 'It starts when the machine is connected' : undefined }
+  if (!m.update_available) return { busy, possible: false }
+  const blocked: Record<string, string> = {
+    no_capability: 'Its relnet is too old to update from here: run the install command on it again',
+    no_supervisor: 'relnet does not run as a service on it: run the install command on it again',
+    no_asset: 'The new release does not have a version for its system',
+  }
+  if (m.update_blocked) return { busy, possible: false, label: 'Update available', why: blocked[m.update_blocked] ?? m.update_blocked }
+  if (u?.state === 'failed') return { busy, possible: true, label: 'Update failed', why: u.error ?? undefined }
+  return { busy, possible: true, label: 'Update available', why: 'A newer relnet release is available' }
+}

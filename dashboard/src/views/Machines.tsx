@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { ExternalLink, Plus, Search, Trash2 } from 'lucide-react'
+import { CircleArrowUp, ExternalLink, Plus, Search, Trash2 } from 'lucide-react'
 import { api, type Machine, type Network } from '../api'
 import { ask, errorText, notify } from '../components/dialogs'
 import { CountPill, Empty, Group, ListStatus, ListToolbar, PageHeader, RowMenu, type ListLoad } from '../components/ui'
 import { EmptyState } from '../components/EmptyState'
-import { isOnline, machineKind, osInfo, rel, type MachineKind } from '../util'
+import { isOnline, machineKind, machineUpdate, osInfo, rel, type MachineKind } from '../util'
 import { isExitPrefix } from './ExitNode'
 import { Autocomplete, Select } from '../components/Select'
 import { useCan } from '../permissions'
@@ -40,6 +40,21 @@ export function Machines(props: {
     { label: 'Offline', rows: shown.filter((m) => !isOnline(m, now)) },
   ].filter((g) => g.rows.length)
 
+  const outdated = machines.filter((m) => machineUpdate(m).possible)
+  async function update(list: Machine[]) {
+    if (list.length > 1 && !(await ask({ title: `Update ${list.length} machines?`, body: 'Each one restarts relnet, so its connections stop for a few seconds. One that does not come back returns to its previous version.', action: 'Update' }))) return
+    const failed: string[] = []
+    for (const m of list) {
+      try {
+        await api.updateAgent(network.name, m.id)
+      } catch (e) {
+        failed.push(`${m.name}: ${errorText(e)}`)
+      }
+    }
+    props.onChanged()
+    if (failed.length) notify('Some machines could not be updated', failed.join('. '))
+  }
+
   async function remove(m: Machine) {
     if (!(await ask({ title: `Remove ${m.name} from ${network.name}?`, body: 'Its agent will shut down its interface.', action: 'Remove', danger: true }))) return
     try {
@@ -59,10 +74,18 @@ export function Machines(props: {
         />
         <ListToolbar
           action={
-            <button className="btn primary" onClick={props.onAdd}>
-              <Plus size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
-              Add machine
-            </button>
+            <>
+              {canWrite && outdated.length > 0 && (
+                <button className="btn" onClick={() => void update(outdated)}>
+                  <CircleArrowUp size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+                  Update {outdated.length === 1 ? outdated[0].name : `${outdated.length} machines`}
+                </button>
+              )}
+              <button className="btn primary" onClick={props.onAdd}>
+                <Plus size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+                Add machine
+              </button>
+            </>
           }
         >
             <div className="search wide">
@@ -164,9 +187,9 @@ export function Machines(props: {
                             <>
                               <span className="small" style={{ color: 'var(--fg)' }}>
                                 {m.agent_version ?? '—'}
-                                {m.update_available && (
-                                  <span className="tint amber" style={{ marginLeft: 6 }} title="A newer relnet release is available">
-                                    Update
+                                {machineUpdate(m).label && (
+                                  <span className={`tint ${machineUpdate(m).busy ? 'indigo' : m.update?.state === 'failed' ? 'red' : 'amber'}`} style={{ marginLeft: 6 }} title={machineUpdate(m).why}>
+                                    {machineUpdate(m).label}
                                   </span>
                                 )}
                               </span>
@@ -189,6 +212,7 @@ export function Machines(props: {
                           label={`Actions for ${m.name}`}
                           actions={[
                             { label: 'Open machine', icon: ExternalLink, onSelect: open },
+                            ...(canWrite && machineUpdate(m).possible ? [{ label: 'Update relnet', icon: CircleArrowUp, onSelect: () => void update([m]) }] : []),
                             ...(canWrite ? [{ label: 'Remove machine', icon: Trash2, danger: true, onSelect: () => void remove(m) }] : []),
                           ]}
                         />

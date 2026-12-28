@@ -126,6 +126,10 @@ type Config struct {
 	// releasesig/fake).
 	UpdateSource   string
 	UpdateVerifier releasesig.Verifier
+	// UpdateRequest and UpdateStatus are the files between the control and
+	// the updater the installer sets up (self_update.go); "" = this server
+	// is not updated from the panel.
+	UpdateRequest, UpdateStatus string
 	// PublicURL is this server's external URL (self-hosted login): the
 	// base of setup and invitation links, and https here makes the panel's
 	// session cookie Secure. "" = OIDC.PublicURL if set; without either,
@@ -478,9 +482,11 @@ type Server struct {
 
 	// M8. updates is stream R's state (update_glue.go; created by
 	// initUpdates); updateSource and updateVerifier are Config's.
-	updateSource   string
-	updateVerifier releasesig.Verifier
-	updates        *updateState
+	updateSource string
+	// Config.UpdateRequest and UpdateStatus (self_update.go).
+	updateRequest, updateStatus string
+	updateVerifier              releasesig.Verifier
+	updates                     *updateState
 
 	// Self-hosted login (local_auth.go) and the web panel.
 	basePublicURL string
@@ -543,6 +549,7 @@ func New(cfg Config) *Server {
 	}
 	if cfg.UpdateCheck {
 		s.updateSource = cfg.UpdateSource
+		s.updateRequest, s.updateStatus = cfg.UpdateRequest, cfg.UpdateStatus
 	}
 	if s.updateVerifier == nil {
 		s.updateVerifier = releasesig.Compiled()
@@ -712,6 +719,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/cluster/relay", s.clusterRelayHandler)
 	// M7 (api/openapi.yaml 0.9.0)
 	mux.Handle("GET /v1/server/release", s.canSrv(permServerRead, s.getRelease))
+	mux.Handle("PATCH /v1/server/release", s.adminSrv(s.setUpdateCheck))
+	mux.Handle("POST /v1/server/update", s.adminSrv(s.updateServer))
 
 	// M8 (api/openapi.yaml 0.11.0)
 	mux.Handle("POST /v1/networks/{network}/nodes/{id}/update", s.can(permMachinesWrite, s.requestUpdate))

@@ -170,4 +170,14 @@ relnet access check -network lab -from node:portatil -to 192.168.1.10@site:8 -po
   nadie desde una LAN de origen repetida.
 - `relnet routes check-return` al arrancar comprueba la ruta de vuelta solo para IPv4.
 - Actualización con launchd (macOS) sin probar en una máquina real todavía (`scripts/spike-selfupdate-macos.sh`).
-- El control no se actualiza solo.
+- El control no se actualiza solo: lo ordena un admin desde el panel (tarjeta "Update available", o Settings → Server) o
+  volviendo a ejecutar el instalador. Desde el panel solo con SQLite e instalado con el instalador; con varias instancias,
+  a mano. Cómo va: `journalctl -u relnet-control-update`.
+  - El control no es root: solo deja la versión en `/var/lib/relnet-control/update.request`. La unit
+    `relnet-control-update`, que sí lo es, comprueba la firma, copia la base de datos en
+    `/var/lib/relnet-control/update-backup`, instala y, si la versión nueva no responde, vuelve a la anterior con su base
+    de datos. Nunca baja de versión.
+  - El instalador pone `-update-source` con las releases de GitHub, que se consultan cada hora; con `--no-update-check`
+    pone `-update-check=false`. Un admin también la apaga y la enciende en Settings → Server; con `-update-check=false`
+    no se puede encender desde ahí. Al volver a ejecutarlo en un servidor que no tenía ninguna de las dos, la añade.
+  - Prueba completa, en Docker: `scripts/control-update-check.sh`.

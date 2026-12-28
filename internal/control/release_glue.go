@@ -45,6 +45,7 @@ const (
 const (
 	releaseNotConfigured = "update check not configured (-update-check-url)"
 	releaseDisabled      = "update check disabled (-update-check=false)"
+	releaseTurnedOff     = "turned off in the panel"
 )
 
 // latestRelease is meta.latest_release. CheckedAt is the last check that
@@ -366,6 +367,11 @@ type releaseJSON struct {
 	Manifest *string `json:"manifest"`
 	Cached   bool    `json:"cached"`
 	Verified bool    `json:"verified"`
+	// SelfUpdate is the update of this server from the panel
+	// (self_update.go); null = it cannot be updated from here.
+	SelfUpdate *selfUpdateJSON `json:"self_update"`
+	// Switchable: PATCH /v1/server/release turns the check on and off.
+	Switchable bool `json:"switchable"`
 }
 
 // getRelease is GET /v1/server/release (server-scoped token): {enabled,
@@ -373,14 +379,22 @@ type releaseJSON struct {
 // control instance; without a URL enabled is false and error says "not
 // configured".
 func (s *Server) getRelease(r *http.Request, c *caller) (int, any, error) {
+	out, err := s.releaseNow(r.Context())
+	if err != nil {
+		return 0, nil, err
+	}
+	return http.StatusOK, out, nil
+}
+
+func (s *Server) releaseInfo(ctx context.Context) (releaseJSON, error) {
 	out := releaseJSON{Enabled: s.releaseCfg.on, Current: s.currentVersion()}
 	var err error
-	if out.Manifest, out.Cached, out.Verified, err = s.releaseStored(r.Context(), s.db); err != nil {
-		return 0, nil, err
+	if out.Manifest, out.Cached, out.Verified, err = s.releaseStored(ctx, s.db); err != nil {
+		return out, err
 	}
 	if s.updateSource != "" { // releaseStored has just read meta
 		s.sourceRelease(&out)
-		return http.StatusOK, out, nil
+		return out, nil
 	}
 	if !s.releaseCfg.on {
 		e := releaseNotConfigured
@@ -388,13 +402,13 @@ func (s *Server) getRelease(r *http.Request, c *caller) (int, any, error) {
 			e = releaseDisabled
 		}
 		out.Error = &e
-		return http.StatusOK, out, nil
+		return out, nil
 	}
 	// Fresh from meta (outside any transaction): the leader may be
 	// another instance.
-	l, err := s.readLatestRelease(r.Context(), s.db)
+	l, err := s.readLatestRelease(ctx, s.db)
 	if err != nil {
-		return 0, nil, err
+		return out, err
 	}
 	s.release.store(l, s.now())
 	if l.Source != s.releaseCfg.url {
@@ -415,5 +429,5 @@ func (s *Server) getRelease(r *http.Request, c *caller) (int, any, error) {
 	if l.Error != "" {
 		out.Error = &l.Error
 	}
-	return http.StatusOK, out, nil
+	return out, nil
 }

@@ -188,6 +188,8 @@ var gatedRoutes = map[string]gatedRoute{
 	"GET /v1/server/instances":                            {gate: "server:read"},
 	"GET /v1/server/relay":                                {gate: "server:read"},
 	"GET /v1/server/release":                              {gate: "server:read"},
+	"PATCH /v1/server/release":                            {gate: gateAdmin, status: 409, body: obj{"enabled": true}},
+	"POST /v1/server/update":                              {gate: gateAdmin, status: 409},
 	"GET /v1/users":                                       {gate: "users:read"},
 	"GET /v1/users/{id}":                                  {gate: "users:read"},
 	"PATCH /v1/users/{id}":                                {gate: gateAdmin},

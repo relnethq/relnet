@@ -1,0 +1,33 @@
+.update-card, .update-pill {
+  position: fixed; right: 20px; bottom: 20px; z-index: 30;
+  background: var(--surface-raised); color: var(--fg);
+  border: 1px solid var(--border); box-shadow: var(--elevation-overlay);
+}
+.update-card {
+  width: 340px; max-width: calc(100vw - 40px); box-sizing: border-box;
+  padding: 18px; border-radius: var(--radius-lg);
+  display: flex; flex-direction: column; gap: 10px;
+}
+.update-card h2 { margin: 0; padding-right: 32px; font: 600 15px/20px var(--font); }
+.update-card p { margin: 0; font-size: 14px; line-height: 20px; }
+.update-card p.small { font-size: 13px; line-height: 18px; }
+.update-card > .btn { width: 100%; justify-content: center; margin-top: 4px; }
+.update-card > .update-corner { position: absolute; top: 12px; right: 12px; }
+.update-notes { align-self: flex-start; font-size: 13px; color: var(--fg-muted); text-decoration: underline; text-underline-offset: 3px; }
+.update-notes:hover { color: var(--fg); }
+.update-error { overflow-wrap: anywhere; }
+.update-command { display: flex; align-items: center; gap: 8px; }
+.update-command code {
+  flex: 1; min-width: 0; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--fill-muted);
+  font-size: 12px; line-height: 16px; overflow-wrap: anywhere;
+}
+.update-bar { height: 6px; margin-top: 4px; border-radius: 3px; background: var(--fill-selected); overflow: hidden; }
+.update-bar span { display: block; height: 100%; border-radius: 3px; background: var(--primary); transition: width .4s ease-out; }
+.update-bar.busy span { width: 35%; animation: update-slide 1.4s ease-in-out infinite; }
+@keyframes update-slide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+@media (prefers-reduced-motion: reduce) { .update-bar.busy span { width: 100%; animation: none; opacity: .5; } }
+.update-pill {
+  display: inline-flex; align-items: center; gap: 8px; height: var(--h-sm); padding: 0 14px;
+  border-radius: 999px; font: 500 13px/18px var(--font); cursor: pointer;
+}
+.update-pill:hover { background: var(--fill-hover); }
