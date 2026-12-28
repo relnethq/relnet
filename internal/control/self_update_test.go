@@ -82,7 +82,7 @@ func TestReleasePage(t *testing.T) {
 }
 
 // POST /v1/server/update leaves the latest verified version for the updater,
-// once, and only with an updater and a newer release.
+// once, and only with an updater and a newer release; never on PostgreSQL.
 func TestUpdateServer(t *testing.T) {
 	sg := sigfake.NewSigner()
 	mi := newMirror(t, sg.Release("v0.9.0", relBins("v0.9.0")))
@@ -120,6 +120,15 @@ func TestUpdateServer(t *testing.T) {
 		t.Fatal("a refused update left a request")
 	}
 	s := server("v0.8.0", true)
+	if s.cluster.pg { // perhaps several instances: they are updated by hand
+		if code, what := post(s); code != http.StatusConflict || what != "update_not_available" {
+			t.Fatalf("on PostgreSQL: %d %s", code, what)
+		}
+		if _, err := os.Stat(request); err == nil {
+			t.Fatal("left a request on PostgreSQL")
+		}
+		return
+	}
 	if code, state := post(s); code != http.StatusAccepted || state != selfPending {
 		t.Fatalf("%d %s", code, state)
 	}
