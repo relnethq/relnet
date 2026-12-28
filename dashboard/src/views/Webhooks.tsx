@@ -5,7 +5,7 @@ import { ask } from '../components/dialogs'
 import { ICON, CountPill, Empty, Group, ListToolbar, Modal, PageHeader, RowMenu, SearchInput } from '../components/ui'
 import { EmptyState } from '../components/EmptyState'
 import { useLoad } from '../hooks'
-import { rel } from '../util'
+import { copyText, rel } from '../util'
 import type { ViewProps } from './types'
 import './Webhooks.css'
 import { Select } from '../components/Select'
@@ -558,9 +558,13 @@ function SecretBox({ text }: { text: string }) {
       type="button"
       className="cmd-box"
       onClick={() => {
-        void navigator.clipboard.writeText(text)
-        setCopied(true)
-        setTimeout(() => setCopied(false), 1500)
+        copyText(text).then(
+          () => {
+            setCopied(true)
+            setTimeout(() => setCopied(false), 1500)
+          },
+          () => undefined,
+        )
       }}
     >
       <code>{text}</code>

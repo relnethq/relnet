@@ -1,7 +1,7 @@
 // Thin client for the relnet control API (api/openapi.yaml). The dashboard
 // uses only the public API, like the CLI.
 
-import { shellQuote } from './shell'
+import { installScript, shellQuote } from './shell'
 
 export type Policy = 'open' | 'grants'
 
@@ -195,7 +195,7 @@ export interface Session {
  */
 export function installCommand(name?: string): string {
   const n = name?.trim()
-  return `curl -fsSL ${location.origin}/install.sh | sudo sh -s -- --ask-key${n ? ` --name ${shellQuote(n)}` : ''}`
+  return installScript(location.origin, `--ask-key${n ? ` --name ${shellQuote(n)}` : ''}`)
 }
 
 export type AccessStatus = 'active' | 'expired' | 'revoked'
@@ -326,6 +326,11 @@ export const auth = {
   clear: () => localStorage.setItem(TOKEN_KEY, ''),
 }
 
+/** 128 random bits. Not crypto.randomUUID: browsers only have it with HTTPS, and the panel also works by IP. */
+function randomKey(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
 /**
  * One API call with full control: extra headers (If-Match…) and the response
  * headers (ETag…). Throws ApiError on any non-2xx answer; `error.body` keeps
@@ -339,7 +344,7 @@ export async function request<T>(
   const token = auth.get()
   const headers: Record<string, string> = { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...opts.headers }
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
-  if (method === 'POST') headers['Idempotency-Key'] = crypto.randomUUID()
+  if (method === 'POST') headers['Idempotency-Key'] = randomKey()
   const res = await fetch(path, { method, headers, credentials: 'same-origin', body: opts.body === undefined ? undefined : JSON.stringify(opts.body), signal: opts.signal })
   const text = res.status === 204 || res.status === 304 ? '' : await res.text()
   let json: any

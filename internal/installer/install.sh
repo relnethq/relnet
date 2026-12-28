@@ -46,7 +46,7 @@ UPDATER_UNITS=$ROOT/etc/systemd/system/$UPDATER
 # Where the control looks for new releases (its -update-source).
 UPDATE_SOURCE=${RELNET_UPDATE_SOURCE:-https://github.com/relnethq/relnet/releases/latest/download/manifest.json}
 
-NAME='' AGENT='' DOMAIN='' EMAIL='' TLS='' CERT='' KEY='' BINARY='' YES='' UNINSTALL='' PURGE='' DOWNLOAD='' SKIPSIG='' ASKKEY='' NOCHECK='' PANEL='' WRITEUNITS='' DIED=''
+NAME='' AGENT='' DOMAIN='' EMAIL='' TLS='' CERT='' KEY='' BINARY='' YES='' UNINSTALL='' PURGE='' DOWNLOAD='' SKIPSIG='' ASKKEY='' NOCHECK='' PANEL='' WRITEUNITS='' DIED='' PORT='' PLAINHTTP=''
 
 # ---- output ----
 
@@ -91,6 +91,7 @@ the first admin account:
 
   curl -fsSL $BASE_URL/install | sh
   curl -fsSL $BASE_URL/install | sh -s -- --domain relnet.example.com --email you@example.com --yes
+  curl -fsSL $BASE_URL/install | sh -s -- --tls none --domain 203.0.113.10 --port 7070 --yes
   curl -fsSL $BASE_URL/install | RELNET_VERSION=v0.8.0 sh
 
 Running it again updates relnet and keeps the data. Options:
@@ -101,15 +102,21 @@ Running it again updates relnet and keeps the data. Options:
   --auth-key-file FILE agent: read the auth key from FILE (- = stdin, when
                        this script is a file and not piped); also
                        RELNET_AUTH_KEY_FILE
+  --insecure-http      agent: accept a control server without HTTPS (--tls none)
   --agent              agent mode without a key: binary only
   -- ARGS              agent: more arguments of relnet up (relnet up -h), e.g.
                        -- -backend kernel -advertise-routes 10.0.0.0/24
                        (default backend: userspace, which has NAT traversal)
-  --domain HOST        the name people use to reach the server
+  --domain HOST        the name people use to reach the server (with --tls none,
+                       its IPv4 address; default: this machine's)
   --email ADDR         Let's Encrypt contact (expiry warnings)
   --tls MODE           acme (default: automatic HTTPS with Let's Encrypt),
                        proxy (behind your reverse proxy: plain HTTP on 127.0.0.1:7070),
-                       own (your certificate: --cert and --key)
+                       own (your certificate: --cert and --key),
+                       none (no domain: http://IP:PORT, NOT encrypted: passwords
+                       and keys can be read on the way; for tests or a private
+                       network)
+  --port PORT          with --tls none: the port of the panel (default 7070)
   --cert FILE --key FILE
   --version VERSION    a release (default: the latest)
   --binary FILE        install this binary instead of downloading (tests)
@@ -118,7 +125,7 @@ Running it again updates relnet and keeps the data. Options:
                        install even if the release signature cannot be checked
   --no-update-check    control: never ask GitHub for new versions (by default it
                        asks once an hour, and the panel offers the update)
-  --yes                no questions (needs --domain)
+  --yes                no questions (needs --domain, except with --tls none)
   --uninstall          stop and remove the service and binary (data stays)
   --purge              with --uninstall: remove the data too (asks first;
                        --yes does not)
@@ -134,6 +141,8 @@ while [ $# -gt 0 ]; do
 	--domain) DOMAIN=${2:-}; shift ;;
 	--email) EMAIL=${2:-}; shift ;;
 	--tls) TLS=${2:-}; shift ;;
+	--port) PORT=${2:-}; shift ;;
+	--insecure-http) PLAINHTTP=1 ;;
 	--cert) CERT=${2:-}; shift ;;
 	--key) KEY=${2:-}; shift ;;
 	--version) VERSION=${2:-}; shift ;;
@@ -624,7 +633,11 @@ EOF
 	http://*)
 		case $host in
 		localhost | localhost:* | 127.0.0.1 | 127.0.0.1:* | '[::1]' | '[::1]:'*) ;;
-		*) die "--control must be an https:// URL (plain http:// only to localhost)" ;;
+		*)
+			[ -n "$PLAINHTTP" ] || die "--control must be an https:// URL (plain http:// only to localhost, or with --insecure-http: this machine's key travels unencrypted)"
+			warn "$CONTROL has no HTTPS: this machine's keys travel unencrypted, and who can change that traffic controls what it connects to"
+			set -- -insecure "$@"
+			;;
 		esac
 		;;
 	*) die "--control must be an https:// URL" ;;
@@ -749,8 +762,7 @@ control_healthy() {
 	[ -n "$listen" ] || listen=:443 # -acme-domain's default
 	host=${listen%:*}
 	case $host in '' | 0.0.0.0 | '[::]') host=127.0.0.1 ;; esac
-	scheme=https
-	[ "$cur_tls" != proxy ] || scheme=http
+	case $cur_tls in proxy | none) scheme=http ;; *) scheme=https ;; esac
 	curl -fsSk --noproxy '*' --max-time 5 --connect-to "::$host:${listen##*:}" "$scheme://$cur_domain/healthz" 2>/dev/null |
 		grep -qF "\"version\":\"$1\""
 }
@@ -789,15 +801,17 @@ if [ -f "$UNIT" ] && [ -f "$CONF/control.env" ]; then
 	case " $cur_args " in
 	*" -acme-domain "*) cur_tls=acme ;;
 	*" -tls-cert "*) cur_tls=own ;;
-	*) cur_tls=proxy ;;
+	*) case $cur_url in http://*) cur_tls=none ;; *) cur_tls=proxy ;; esac ;;
 	esac
-	cur_domain=${cur_url#https://}
+	cur_domain=${cur_url#*://} cur_port=
+	if [ "$cur_tls" = none ]; then cur_port=${cur_domain##*:} cur_domain=${cur_domain%:*}; fi
 	cur_email=$(printf ' %s ' "$cur_args" | sed -n 's/.* -acme-email \([^ ]*\) .*/\1/p')
 	new_domain=$(printf '%s' "$DOMAIN" | sed 's#^https\{0,1\}://##; s#/.*##' | tr '[:upper:]' '[:lower:]')
 	if { [ -n "$TLS" ] && [ "$TLS" != "$cur_tls" ]; } ||
 		{ [ -n "$new_domain" ] && [ "$new_domain" != "$cur_domain" ]; } ||
+		{ [ -n "$PORT" ] && [ "$PORT" != "$cur_port" ]; } ||
 		{ [ -n "$EMAIL" ] && [ "$EMAIL" != "$cur_email" ]; }; then
-		die "relnet is already installed here with --tls $cur_tls --domain $cur_domain${cur_email:+ --email $cur_email}, and running the installer again only updates it: nothing was changed. To change them: run it with --uninstall (the data stays), then again with the new options"
+		die "relnet is already installed here with --tls $cur_tls --domain $cur_domain${cur_port:+ --port $cur_port}${cur_email:+ --email $cur_email}, and running the installer again only updates it: nothing was changed. To change them: run it with --uninstall (the data stays), then again with the new options"
 	fi
 	if [ -n "$PANEL" ]; then
 		case " $cur_args " in
@@ -869,6 +883,7 @@ if [ -z "$TLS" ]; then
 		printf '    1) Automatic HTTPS with Let'\''s Encrypt %s(a domain pointing here, ports 80 and 443 open)%s\n' "$DIM" "$N" >"$TTY"
 		printf '    2) Behind my own reverse proxy %s(nginx, Caddy, Traefik… on this machine)%s\n' "$DIM" "$N" >"$TTY"
 		printf '    3) With my own certificate\n' >"$TTY"
+		printf '    4) No domain: by IP address and port %s(http, NOT encrypted: for tests or a private network)%s\n' "$DIM" "$N" >"$TTY"
 		ask choice "  Choose" 1
 	else
 		choice=1
@@ -876,15 +891,36 @@ if [ -z "$TLS" ]; then
 	case $choice in
 	2) TLS=proxy ;;
 	3) TLS=own ;;
+	4) TLS=none ;;
 	*) TLS=acme ;;
 	esac
 fi
-case $TLS in acme | proxy | own) ;; *) die "--tls must be acme, proxy or own" ;; esac
+case $TLS in acme | proxy | own | none) ;; *) die "--tls must be acme, proxy, own or none" ;; esac
+[ -z "$PORT" ] || [ "$TLS" = none ] || die "--port goes with --tls none"
+
+is_ipv4() { # is_ipv4 A: four numbers from 0 to 255
+	printf '%s\n' "$1" | awk -F. 'NF != 4 { exit 1 } { for (i = 1; i <= 4; i++) if ($i !~ /^[0-9]+$/ || length($i) > 3 || $i > 255) exit 1 }'
+}
+if [ "$TLS" = none ]; then
+	# The address this machine goes out with; behind NAT it is a private one.
+	myip=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1) || myip=
+	[ -n "$DOMAIN" ] || ask DOMAIN "  IP address people use to reach this server:" "$myip"
+	[ -n "$PORT" ] || ask PORT "  Port:" 7070
+	case $PORT in '' | 0* | *[!0-9]* | ??????*) die "--port $PORT is not a port" ;; esac
+	[ "$PORT" -le 65535 ] || die "--port $PORT is not a port"
+fi
 
 [ -n "$DOMAIN" ] || ask DOMAIN "  Domain (e.g. relnet.example.com):"
 DOMAIN=$(printf '%s' "$DOMAIN" | sed 's#^https\{0,1\}://##; s#/.*##' | tr '[:upper:]' '[:lower:]')
-[ -n "$DOMAIN" ] || die "a domain is needed (--domain)"
-case $DOMAIN in *.*) ;; *) die "--domain $DOMAIN is not a full host name" ;; esac
+if [ "$TLS" = none ]; then
+	is_ipv4 "$DOMAIN" || die "--tls none needs this server's IPv4 address, without the port (--domain 203.0.113.10 --port $PORT)"
+else
+	[ -n "$DOMAIN" ] || die "a domain is needed (--domain), or --tls none to use the IP address"
+	case $DOMAIN in *.*) ;; *) die "--domain $DOMAIN is not a full host name" ;; esac
+	if [ "$TLS" = acme ] && is_ipv4 "$DOMAIN"; then
+		die "automatic HTTPS needs a domain, not an IP address; without one: --tls none --domain $DOMAIN (http, not encrypted)"
+	fi
+fi
 
 if [ "$TLS" = acme ] && [ -z "$EMAIL" ]; then
 	ask EMAIL "  Email for Let's Encrypt (optional):" ""
@@ -895,6 +931,13 @@ if [ "$TLS" = own ]; then
 	[ -f "$CERT" ] && [ -f "$KEY" ] || die "certificate or key not found"
 fi
 PUBLIC_URL="https://$DOMAIN"
+if [ "$TLS" = none ]; then
+	PUBLIC_URL="http://$DOMAIN:$PORT"
+	warn "$PUBLIC_URL has no HTTPS: passwords, keys and tokens travel unencrypted. Use it for tests or in a private network"
+	case $DOMAIN in
+	10.* | 192.168.* | 172.1[6-9].* | 172.2[0-9].* | 172.3[01].*) warn "$DOMAIN is a private address: from the Internet, use the public one (--domain)" ;;
+	esac
+fi
 
 # ---- checks ----
 
@@ -914,8 +957,9 @@ if [ "$TLS" = acme ] || [ "$TLS" = own ]; then
 	done
 	ok "ports 80/443 free"
 else
-	if port_busy 7070; then die "port 7070 is in use"; fi
-	ok "port 7070 free"
+	p=${PORT:-7070}
+	if port_busy "$p"; then die "port $p is in use"; fi
+	ok "port $p free"
 fi
 if [ "$TLS" = acme ]; then
 	resolved=$(getent ahostsv4 "$DOMAIN" 2>/dev/null | awk '{ print $1; exit }')
@@ -947,6 +991,7 @@ acme)
 	[ -z "${RELNET_ACME_DIRECTORY:-}" ] || args="$args -acme-directory $RELNET_ACME_DIRECTORY"
 	;;
 proxy) args="$args -listen 127.0.0.1:7070 -public-url $PUBLIC_URL -trusted-proxy 127.0.0.1 -trusted-proxy ::1" ;;
+none) args="$args -listen :$PORT -public-url $PUBLIC_URL" ;;
 own)
 	run install -m 0640 -g relnet "$CERT" "$CONF/tls.crt"
 	run install -m 0640 -g relnet "$KEY" "$CONF/tls.key"
@@ -969,7 +1014,7 @@ run systemctl enable --now "$UPDATER.path" >/dev/null 2>&1 || warn "$UPDATER.pat
 step "Starting"
 health() {
 	case $TLS in
-	proxy) curl -fsS --max-time 3 http://127.0.0.1:7070/healthz >/dev/null 2>&1 ;;
+	proxy | none) curl -fsS --max-time 3 "http://127.0.0.1:${PORT:-7070}/healthz" >/dev/null 2>&1 ;;
 	acme) curl -fsS --max-time 5 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/healthz" >/dev/null 2>&1 ;;
 	own) curl -fsSk --max-time 3 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/healthz" >/dev/null 2>&1 ;;
 	esac
@@ -1011,7 +1056,8 @@ if [ "$TLS" = own ]; then
 	printf '  it within a minute, no restart), e.g. as a certbot --deploy-hook:\n'
 	printf '    install -m 0640 -g relnet CERT %s/tls.crt && install -m 0640 -g relnet KEY %s/tls.key\n\n' "$CONF" "$CONF"
 fi
-printf '  Open in the firewall: %s' "$([ "$TLS" = proxy ] || echo "443/tcp, ")"
+case $TLS in proxy) p='' ;; none) p="$PORT/tcp, " ;; *) p='443/tcp, ' ;; esac
+printf '  Open in the firewall: %s' "$p"
 [ "$TLS" = acme ] && printf '80/tcp, '
 printf '3478/udp (STUN)\n'
 printf '  Logs:      journalctl -u %s -f\n' "$SERVICE"

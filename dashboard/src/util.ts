@@ -109,3 +109,21 @@ export function machineUpdate(m: Updatable): { busy: boolean; possible: boolean;
   if (u?.state === 'failed') return { busy, possible: true, label: 'Update failed', why: u.error ?? undefined }
   return { busy, possible: true, label: 'Update available', why: 'A newer relnet release is available' }
 }
+
+/** Copies text. Browsers only have navigator.clipboard with HTTPS; by IP, the old way. */
+export async function copyText(text: string): Promise<void> {
+  if (navigator.clipboard) return navigator.clipboard.writeText(text)
+  const focused = document.activeElement
+  const area = document.createElement('textarea')
+  area.value = text
+  area.style.position = 'fixed'
+  area.style.opacity = '0'
+  // Inside the open dialog: what is outside of it cannot be selected.
+  ;(focused?.closest('dialog') ?? document.querySelector('dialog[open]') ?? document.body).append(area)
+  area.focus()
+  area.select()
+  const ok = document.execCommand('copy')
+  area.remove()
+  if (focused instanceof HTMLElement) focused.focus()
+  if (!ok) throw new Error('the browser did not copy the text')
+}

@@ -653,11 +653,17 @@ func TestScriptRerunWithOtherOptions(t *testing.T) {
 	}
 	const acme = "# relnet control flags\nRELNET_ARGS=\"-db /var/lib/relnet-control/relnet.db -secret-key-file /var/lib/relnet-control/relnet.key -acme-domain relnet.example.com -acme-cache /var/lib/relnet-control/acme -acme-email me@example.com\"\nRELNET_PUBLIC_URL=\"https://relnet.example.com\"\n"
 	const own = "RELNET_ARGS=\"-db x -listen :443 -public-url https://relnet.example.com -tls-cert /etc/relnet/tls.crt -tls-key /etc/relnet/tls.key\"\nRELNET_PUBLIC_URL=\"https://relnet.example.com\"\n"
+	const none = "RELNET_ARGS=\"-db x -listen :7070 -public-url http://203.0.113.10:7070\"\nRELNET_PUBLIC_URL=\"http://203.0.113.10:7070\"\n"
 	for _, c := range []struct {
 		name, env string
 		args      []string
 		ok        bool
 	}{
+		{"none, plain update", none, nil, true},
+		{"none, same options", none, []string{"--tls", "none", "--domain", "203.0.113.10", "--port", "7070"}, true},
+		{"none, other port", none, []string{"--port", "8080"}, false},
+		{"none, other address", none, []string{"--domain", "203.0.113.11"}, false},
+		{"none to acme", none, []string{"--tls", "acme", "--domain", "relnet.example.com"}, false},
 		{"plain update", acme, nil, true},
 		{"same options", acme, []string{"--tls", "acme", "--domain", "https://RELNET.example.com/", "--email", "me@example.com"}, true},
 		{"other tls", acme, []string{"--tls", "proxy"}, false},
@@ -679,5 +685,68 @@ func TestScriptRerunWithOtherOptions(t *testing.T) {
 				t.Fatalf("certificate not copied:\n%s", h.log())
 			}
 		})
+	}
+}
+
+// A control server without a domain: http://IP:PORT, only when asked for.
+func TestScriptWithoutDomain(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("as root the script would not go through the sudo stub")
+	}
+	_, priv := newKey(t)
+	for _, c := range []struct {
+		name string
+		args []string
+		url  string // "" = refused
+		msg  string
+	}{
+		{"default port", []string{"--tls", "none", "--domain", "203.0.113.10"}, "http://203.0.113.10:7070", "Open in the firewall: 7070/tcp, 3478/udp"},
+		{"port", []string{"--tls", "none", "--domain", "203.0.113.10", "--port", "8080"}, "http://203.0.113.10:8080", "Open in the firewall: 8080/tcp, 3478/udp"},
+		{"private address", []string{"--tls", "none", "--domain", "192.168.1.5"}, "http://192.168.1.5:7070", "is a private address"},
+		{"port in the address", []string{"--tls", "none", "--domain", "203.0.113.10:8080"}, "", "without the port"},
+		{"a name", []string{"--tls", "none", "--domain", "relnet.example.com"}, "", "IPv4 address"},
+		{"not an address", []string{"--tls", "none", "--domain", "203.0.113.256"}, "", "IPv4 address"},
+		{"bad port", []string{"--tls", "none", "--domain", "203.0.113.10", "--port", "70000"}, "", "is not a port"},
+		{"port with HTTPS", []string{"--domain", "relnet.example.com", "--port", "8080"}, "", "--port goes with --tls none"},
+		{"HTTPS for an address", []string{"--domain", "203.0.113.10"}, "", "--tls none --domain 203.0.113.10"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			for _, sh := range shells(t) {
+				h := newHarness(t, withoutKeys(Script()))
+				h.publish(newRelease(t, priv, "v1.2.3"))
+				h.put("healthz", []byte("ok"))
+				out, code := h.run(sh, "", nil, append(c.args, "--yes")...)
+				if (code == 0) != (c.url != "") || !strings.Contains(out, c.msg) {
+					t.Fatalf("%s: exit %d, want %q in:\n%s", sh, code, c.msg, out)
+				}
+				if c.url != "" && (!strings.Contains(h.log(), "-public-url "+c.url+"\n") || !strings.Contains(out, "travel unencrypted")) {
+					t.Fatalf("%s: no %s, or no warning:\n%s\nlog:\n%s", sh, c.url, out, h.log())
+				}
+				if c.url == "" && strings.Contains(h.log(), "systemctl") {
+					t.Fatalf("%s: refused, but it did something:\n%s", sh, h.log())
+				}
+			}
+		})
+	}
+}
+
+// An agent joins a control server without HTTPS only with --insecure-http,
+// and then relnet up gets -insecure.
+func TestScriptInsecureHTTP(t *testing.T) {
+	keyFile := filepath.Join(t.TempDir(), "key")
+	if err := os.WriteFile(keyFile, []byte("rla_k\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h := agentHarness(t)
+	args := []string{"--auth-key-file", keyFile, "--control", "http://203.0.113.10:7070"}
+	if out, code := h.run("sh", "", nil, args...); code == 0 || !strings.Contains(out, "--insecure-http") {
+		t.Fatalf("joined over http without --insecure-http: exit %d\n%s", code, out)
+	}
+	out, code := h.run("sh", "", nil, append(args, "--insecure-http")...)
+	if code != 0 || !strings.Contains(h.log(), "-- -control http://203.0.113.10:7070 -backend userspace -insecure\n") || !strings.Contains(out, "unencrypted") {
+		t.Fatalf("exit %d\n%s\nlog:\n%s", code, out, h.log())
+	}
+	if out, code := h.run("sh", "", nil, append(args[:3:3], "http://localhost@evil.example", "--insecure-http")...); code == 0 {
+		t.Fatalf("accepted user@host:\n%s", out)
 	}
 }

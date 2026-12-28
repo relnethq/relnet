@@ -5,7 +5,7 @@ import { ask, notify } from '../components/dialogs'
 import { ICON, CopyButton, CountPill, Empty, Group, ListToolbar, Modal, PageHeader, RowMenu, SearchInput } from '../components/ui'
 import { EmptyState } from '../components/EmptyState'
 import { useLoad } from '../hooks'
-import { rel } from '../util'
+import { copyText, rel } from '../util'
 import type { ViewProps } from './types'
 import './ApiTokens.css'
 import { Select } from '../components/Select'
@@ -287,7 +287,7 @@ function SecretOnce({ title, token, lead, onDone }: { title: string; token: stri
           className="cmd-box"
           aria-label="Copy example curl command"
           onClick={() => {
-            navigator.clipboard.writeText(curl).then(
+            copyText(curl).then(
               () => {
                 setCopied(true)
                 setTimeout(() => setCopied(false), 1500)
