@@ -58,10 +58,25 @@ type Doc struct {
 
 // AutoApprovers (M5, Q5): Routes maps a prefix to the tags whose nodes may
 // advertise it or any prefix inside it; ExitNode lists the tags whose nodes
-// may advertise 0.0.0.0/0. Only "tag:" selectors (never user:/group:).
+// may advertise 0.0.0.0/0. Only "tag:" selectors (never user:/group:) in
+// those two.
 type AutoApprovers struct {
 	Routes   map[string][]string `json:"routes,omitempty"`
 	ExitNode []string            `json:"exit_node,omitempty"`
+	// Access approves access requests as soon as they are made.
+	Access []AccessApprover `json:"access,omitempty"`
+}
+
+// AccessApprover approves a request when one of Src asks for one of
+// Dst, on some of Ports, for at most MaxTTL. Src: user:, group: and
+// agent:<name>. Dst: what a grant's target takes (node:, tag:, host:<name>
+// of Doc.Hosts, cidr:<prefix>); tag:x also covers node:y while that machine
+// carries x.
+type AccessApprover struct {
+	Src    []string `json:"src"`
+	Dst    []string `json:"dst"`
+	Ports  []int    `json:"ports"`
+	MaxTTL string   `json:"max_ttl"`
 }
 
 // Selectors of M5 (dst only).

@@ -150,6 +150,7 @@ func (d *Doc) check() []Problem {
 		return c.ps
 	}
 	c.checkRoutes(d)
+	c.checkAccessApprovers(d)
 	for _, g := range sortedKeys(d.Groups) {
 		path := "groups." + g
 		if name, ok := strings.CutPrefix(g, "group:"); !ok || !labelRe.MatchString(name) {
@@ -353,6 +354,11 @@ func UndefinedTags(d *Doc, known func(tag string) bool) []Problem {
 		for j, s := range a.ExitNode {
 			check(fmt.Sprintf("auto_approvers.exit_node[%d]", j), s)
 		}
+		for i, r := range a.Access {
+			for j, s := range r.Dst {
+				check(fmt.Sprintf("auto_approvers.access[%d].dst[%d]", i, j), s)
+			}
+		}
 	}
 	return c.ps
 }
@@ -379,8 +385,8 @@ func Canonical(d *Doc) []byte {
 		if len(d.Hosts) > 0 {
 			c.Hosts = d.Hosts
 		}
-		if a := d.AutoApprovers; a != nil && (len(a.Routes) > 0 || len(a.ExitNode) > 0) {
-			ca := &AutoApprovers{ExitNode: a.ExitNode}
+		if a := d.AutoApprovers; a != nil && (len(a.Routes) > 0 || len(a.ExitNode) > 0 || len(a.Access) > 0) {
+			ca := &AutoApprovers{ExitNode: a.ExitNode, Access: a.Access}
 			if len(a.Routes) > 0 {
 				ca.Routes = map[string][]string{}
 				for k, v := range a.Routes {
