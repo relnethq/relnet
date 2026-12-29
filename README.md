@@ -178,6 +178,18 @@ relnet access approve <id> -ttl 30m      # as asked for or narrower, never wider
 relnet access deny <id> -reason "Use the replica"
 ```
 
+The panel does the same in **Temporary access**. The policy can approve some requests at once: every port and the
+duration must fit one rule of `auto_approvers.access`.
+
+```jsonc
+"auto_approvers": {
+  "access": [{"src": ["agent:helper", "group:dev"], "dst": ["tag:staging"], "ports": [5432], "max_ttl": "1h"}]
+}
+```
+
+To hear about new requests in Slack, create a webhook whose URL is a Slack incoming webhook
+(`https://hooks.slack.com/...`) for the event `access_request.created`.
+
 ### 6. Let an AI agent ask for access
 
 `relnet mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server that an AI agent runs over stdin and
