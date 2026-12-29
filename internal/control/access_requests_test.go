@@ -162,6 +162,28 @@ func TestAccessRequest_ClaimAtOnce(t *testing.T) {
 	}
 }
 
+// An agent whose claim was answered but not heard gets the same key with the
+// same Idempotency-Key, and only so (relnet mcp counts on it).
+func TestAccessRequest_ClaimReplay(t *testing.T) {
+	e, agent := requestsEnv(t)
+	ctx := context.Background()
+	q := ask(t, agent, "node:db", "", 22)
+	must[*cc.AccessRequest](t)(e.admin.ApproveAccessRequest(ctx, "lab", q.ID, cc.AccessRequestApprove{}))
+	claim := func(c *cc.Client, key string) (string, error) {
+		var k cc.AccessRequestClaim
+		_, err := c.Do(ctx, "POST", "/v1/me/access-requests/"+q.ID+"/claim", nil, &k, http.Header{"Idempotency-Key": {key}})
+		return k.JoinKey, err
+	}
+	first := must[string](t)(claim(agent, "one"))
+	if again := must[string](t)(claim(agent, "one")); again != first || !strings.HasPrefix(first, "rla_") {
+		t.Fatalf("replay %q, first %q", again, first)
+	}
+	_, err := claim(agent, "two")
+	wantCode(t, err, "request_claimed")
+	_, err = claim(e.client(e.agentToken("lab", "agent:bot")), "one") // another token of the same name
+	wantCode(t, err, "not_found")
+}
+
 // atOnce runs f eight times at once and returns how many succeeded; the
 // others must fail with code.
 func atOnce(t *testing.T, code string, f func(i int) error) int {
