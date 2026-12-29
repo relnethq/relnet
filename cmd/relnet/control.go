@@ -48,6 +48,14 @@ func runControl(args []string) {
 		runControlReset2FA(args[1:])
 		return
 	}
+	if len(args) > 0 && args[0] == "backup" {
+		runControlBackup(args[1:]) // backup.go
+		return
+	}
+	if len(args) > 0 && args[0] == "restore" {
+		runControlRestore(args[1:])
+		return
+	}
 	fs := flag.NewFlagSet("control", flag.ExitOnError)
 	listen := fs.String("listen", "localhost:7070", "API listen address")
 	dbPath := fs.String("db", "relnet.db", "database: a SQLite path, or postgres://user@host/db (M5; never with a password)")
@@ -452,9 +460,9 @@ func loadSecretKey(path string) ([]byte, error) {
 	if fi, err := os.Stat(path); err == nil && fi.Mode().Perm()&0o077 != 0 {
 		log.Printf("WARNING: %s is readable by group/others (mode %v); chmod 600 it", path, fi.Mode().Perm())
 	}
-	key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(data)))
-	if err != nil || len(key) != 32 {
-		return nil, fmt.Errorf("%s: want a base64-encoded 32-byte key", path)
+	key, err := control.ParseSecretKey(data)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return key, nil
 }

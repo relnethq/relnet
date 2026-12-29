@@ -81,6 +81,13 @@ Control server:
   relnet control reset-2fa [-db ...] EMAIL
       Turns two-factor sign-in off for a web panel account that lost its
       authenticator app and recovery codes; ends the account's sessions.
+  relnet control backup -o FILE [-db relnet.db] [-secret-key-file FILE] [-passphrase-file FILE]
+      Copies the SQLite database, the master key and the installer's
+      control.env into one new 0600 file, with the control running or not.
+      Whoever reads it controls the network: -passphrase-file encrypts it.
+  relnet control restore FILE [-db relnet.db] [-secret-key-file FILE] [-passphrase-file FILE]
+      Puts a backup in place, with the control stopped, after checking it
+      whole; the database and key of before are moved aside, not deleted.
 
 Agent (needs root; one process per network and interface, runs in the foreground):
   relnet up -control URL [-authkey-file FILE] [-name NAME] [-iface NAME]

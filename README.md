@@ -258,13 +258,42 @@ sudo relnet set -exit-node exit1     # go out to the Internet through exit1 (off
   change the rules. It cannot read the traffic it relays.
 - Accounts can turn on two-factor sign-in in the panel (your name → *Account*). Lost the phone and the recovery codes?
   An admin resets it from *Users*; for an admin account, run `relnet control reset-2fa EMAIL` on the server.
-- Keep `relnet.key`, next to the database, in your backups. Without it the stored secrets cannot be decrypted.
+- Back up the control server ([below](#backups)): without `relnet.key`, next to the database, the stored secrets cannot
+  be decrypted.
 
 Found a vulnerability? See [SECURITY.md](SECURITY.md).
 
 Threat models and design notes, in Spanish for now: [routers and high availability](docs/SECURITY-M5.md),
 [DNS, relay and IPv6](docs/SECURITY-M6.md), [site-to-site](docs/SECURITY-M7.md) and
 [updates](docs/SECURITY-M8.md).
+
+## Backups
+
+One file with the database, the master key and the installer's settings, made while the server runs:
+
+```sh
+sudo relnet control backup -o /root/relnet.backup \
+  -db /var/lib/relnet-control/relnet.db -passphrase-file /root/backup-passphrase
+```
+
+Whoever reads that file controls the network. Without `-passphrase-file` it is not encrypted. Keep it, and the
+passphrase, somewhere other than the server. TLS certificates are not in it.
+
+To restore it, on the same server or on a new one with relnet installed (the same version or later):
+
+```sh
+sudo systemctl stop relnet-control
+sudo relnet control restore /root/relnet.backup \
+  -db /var/lib/relnet-control/relnet.db -passphrase-file /root/backup-passphrase
+sudo systemctl start relnet-control
+```
+
+The backup is checked before anything changes, and the files it replaces are renamed to `*.before-restore-<date>`, not
+deleted: delete them once all is well. The old `control.env` is left next to the database for you to compare with
+`/etc/relnet/control.env`. Changes made after the backup are lost: machines added since then have to join again.
+
+This is for SQLite. With PostgreSQL, use `pg_dump` and `pg_restore`, and keep a copy of the `-secret-key-file` with the
+dump.
 
 ## Build from source
 
