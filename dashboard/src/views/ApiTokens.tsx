@@ -26,6 +26,8 @@ interface ApiToken {
   /** `user:<email>` or `token:<id>`; null = unknown, absent on older servers. */
   created_by?: string | null
   rotated_at?: string | null
+  /** `agent:<name>`: an agent token, which can only ask for access; absent on older servers. */
+  subject?: string | null
 }
 
 interface Whoami {
@@ -37,7 +39,7 @@ interface Whoami {
 const tokensApi = {
   list: () => all<ApiToken>('/v1/api-tokens'),
   whoami: () => req<Whoami>('GET', '/v1/whoami'),
-  create: (body: { network?: string; description?: string; ttl?: string }) =>
+  create: (body: { network?: string; description?: string; ttl?: string; subject?: string }) =>
     req<ApiToken & { token: string }>('POST', '/v1/api-tokens', body),
   rotate: (id: string, grace: string) => req<ApiToken & { token: string }>('POST', `/v1/api-tokens/${encodeURIComponent(id)}/rotate`, { grace }),
   revoke: (id: string) => req<void>('DELETE', `/v1/api-tokens/${encodeURIComponent(id)}`),

@@ -146,6 +146,8 @@ export interface WhoAmI {
   /** Older servers lack both: see canOf. */
   admin?: boolean
   permissions?: Permission[]
+  /** 0.13.0: `agent:<name>` of an agent token, else null. */
+  subject?: string | null
 }
 
 /** GET /v1/me/sessions */
@@ -230,6 +232,47 @@ export interface AccessCheckResult {
   via_routers?: string[]
   /** 0.9.0: the source address the destination sees; null when denied. */
   seen_as?: string | null
+}
+
+export type AccessRequestStatus = 'pending' | 'approved' | 'denied' | 'cancelled' | 'expired'
+
+/** Somebody asking for a temporary access grant (0.13.0). */
+export interface AccessRequest {
+  id: string
+  network_id: string
+  /** `user:<email>` or `agent:<name>`. */
+  subject: string
+  target: string
+  /** What was asked for; `access` has what was given. */
+  ports: number[]
+  ttl: string
+  /** Text of whoever asks: untrusted. */
+  reason: string
+  status: AccessRequestStatus
+  created_at: string
+  /** When it lapses if nobody decides. */
+  expires_at: string
+  decided_at: string | null
+  /** `user:<email>`, `token:<id>` or `auto:policy`; null = nobody (pending or expired). */
+  decided_by: string | null
+  /** Why it was denied; may be empty. */
+  decision_reason: string
+  /** The grant it became, as it is now; null unless approved. */
+  access: { id: string; ports: number[]; status: AccessStatus; expires_at: string } | null
+  /** When the agent got its join key; null for a person's. */
+  claimed_at: string | null
+}
+
+/** GET /v1/me/targets: what the caller may ask for. */
+export interface MyTargets {
+  network: NetworkRef
+  machines: { name: string; tags: string[] }[]
+}
+
+export interface MyAccessCheckResult {
+  allowed: boolean
+  reason: AccessCheckResult['reason']
+  access_ids: string[]
 }
 
 export interface AuthKey {
@@ -418,6 +461,13 @@ export const api = {
   removeMyMachine: (id: string) => req<void>('DELETE', `/v1/me/machines/${id}`),
   createMyAuthKey: (network: string) => req<AuthKey & { key: string }>('POST', '/v1/me/auth-keys', { network }),
   myAccess: () => all<Access>('/v1/me/access'),
+  // Asking for access, for oneself (0.13.0). `network` may be left out when the person has only one.
+  myTargets: (network?: string) => req<MyTargets>('GET', `/v1/me/targets${network ? `?network=${encodeURIComponent(network)}` : ''}`),
+  checkMyAccess: (body: { network?: string; target: string; port: number }) => req<MyAccessCheckResult>('POST', '/v1/me/access/check', body),
+  myAccessRequests: () => all<AccessRequest>('/v1/me/access-requests'),
+  createAccessRequest: (body: { network?: string; target: string; ports: number[]; ttl?: string; reason: string }) =>
+    req<AccessRequest>('POST', '/v1/me/access-requests', body),
+  cancelAccessRequest: (id: string) => req<void>('DELETE', `/v1/me/access-requests/${id}`),
   mySessions: () => all<MySession>('/v1/me/sessions'),
   endSession: (id: string) => req<void>('DELETE', `/v1/me/sessions/${id}`),
   endOtherSessions: () => req<void>('DELETE', '/v1/me/sessions'),
@@ -461,6 +511,15 @@ export const api = {
   revokeAccess: (n: string, id: string) => req<void>('DELETE', `${net(n)}/access/${id}`),
   checkAccess: (n: string, body: { from: string; to: string; port: number }) =>
     req<AccessCheckResult>('POST', `${net(n)}/access/check`, body),
+
+  /** Oldest first. */
+  accessRequests: (n: string, status?: AccessRequestStatus) =>
+    all<AccessRequest>(`${net(n)}/access-requests${status ? `?status=${status}` : ''}`),
+  /** Only fewer ports and a shorter ttl than asked for; left out, what was asked for. */
+  approveAccessRequest: (n: string, id: string, body: { ports?: number[]; ttl?: string } = {}) =>
+    req<AccessRequest>('POST', `${net(n)}/access-requests/${id}/approve`, body),
+  denyAccessRequest: (n: string, id: string, body: { reason?: string } = {}) =>
+    req<AccessRequest>('POST', `${net(n)}/access-requests/${id}/deny`, body),
 
   authKeys: (n: string) => all<AuthKey>(`${net(n)}/auth-keys`),
   createAuthKey: (
