@@ -10,7 +10,7 @@ import {
   Users as UsersIcon,
   type LucideIcon,
 } from 'lucide-react'
-import { ICON, LoadError, Logo, PageTabs, UpdateDot, type ListLoad } from './components/ui'
+import { ICON, LoadError, Logo, PageTabs, UpdateDot, WaitingCount, type ListLoad } from './components/ui'
 import { UpdateCard } from './components/UpdateCard'
 import { UserMenu } from './components/UserMenu'
 import { useEvents, useLoad, useNow, useTitle } from './hooks'
@@ -176,6 +176,7 @@ export function App() {
   if (session.state === 'loading') return <Splash />
   if (session.state === 'error') return <Titled title="Can't reach the server"><Unreachable message={session.message} onRetry={() => (setSession({ state: 'loading' }), check())} /></Titled>
   if (session.state === 'out') return <Titled title="Sign in"><SignIn onSignedIn={check} /></Titled>
+  if (session.who.subject) return <Titled title="Agent token"><AgentToken subject={session.who.subject} onSignOut={signOut} /></Titled>
   return <Dashboard who={session.who} onSignOut={signOut} onRecheck={recheck} />
 }
 
@@ -205,6 +206,21 @@ function Unreachable({ message, onRetry }: { message: string; onRetry: () => voi
       <button type="button" className="btn primary" onClick={onRetry} autoFocus>
         Retry
       </button>
+    </AuthLayout>
+  )
+}
+
+/** An agent token pasted on the sign-in page: nothing in the panel is open to it. */
+function AgentToken({ subject, onSignOut }: { subject: string; onSignOut: () => void }) {
+  return (
+    <AuthLayout>
+      <form>
+        <h1>This is an agent token</h1>
+        <p className="lead">It belongs to {subject} and can only ask for access, so it does not open the panel.</p>
+        <button type="button" className="btn primary" onClick={onSignOut} autoFocus>
+          Sign in with something else
+        </button>
+      </form>
     </AuthLayout>
   )
 }
@@ -278,16 +294,20 @@ function Dashboard({ who, onSignOut, onRecheck }: { who: WhoAmI; onSignOut: () =
   const [seesMachines, seesAccess, seesKeys, seesUsers] = [can('machines:read'), can('access:read'), can('auth_keys:read'), can('users:read')]
   const machines = useLoad(() => list(seesMachines, api.machines), [n, tick, poll, seesMachines])
   const access = useLoad(() => list(seesAccess, api.access), [n, tick, seesAccess])
+  const requests = useLoad(() => list(seesAccess, (n) => api.accessRequests(n, 'pending')), [n, tick, seesAccess])
   const keys = useLoad(() => list(seesKeys, api.authKeys), [n, tick, seesKeys])
   const users = useLoad(() => (seesUsers ? api.users().catch(explainUsersError) : Promise.resolve([])), [tick, seesUsers])
   const reloadAll = () => {
     networks.reload()
     machines.reload()
     access.reload()
+    requests.reload()
     keys.reload()
     users.reload()
     void onRecheck()
   }
+
+  const waiting = requests.data?.length ?? 0
 
   // After creating or deleting the network: just reload, there is only one.
   const selectNetwork = () => reloadAll()
@@ -352,6 +372,7 @@ function Dashboard({ who, onSignOut, onRecheck }: { who: WhoAmI; onSignOut: () =
                         <x.icon {...ICON} aria-hidden="true" />
                       </span>
                       <span className="nav-label">{x.label}</span>
+                      {waiting > 0 && x.pages.some((p) => p.id === 'access') && <WaitingCount n={waiting} />}
                       {updatePending && x.pages.some((p) => p.id === 'server') && <UpdateDot />}
                     </button>
                   ))}
@@ -370,7 +391,7 @@ function Dashboard({ who, onSignOut, onRecheck }: { who: WhoAmI; onSignOut: () =
       </nav>
 
       <main className="main">
-        <PageTabs.Provider value={section.pages.map((p) => ({ id: p.id, label: p.label, on: view === p.id, dot: updatePending && p.id === 'server', onSelect: () => go(p.id) }))}>
+        <PageTabs.Provider value={section.pages.map((p) => ({ id: p.id, label: p.label, on: view === p.id, dot: updatePending && p.id === 'server', waiting: p.id === 'access' ? waiting : 0, onSelect: () => go(p.id) }))}>
         <div className="main-body">
         {networks.error && <LoadError error={`Cannot reach the control API: ${networks.error}`} onRetry={reloadAll} />}
         {!networks.error && !network && !view.startsWith('my-') && view !== 'account' && (
@@ -416,7 +437,10 @@ function Dashboard({ who, onSignOut, onRecheck }: { who: WhoAmI; onSignOut: () =
             machines={machines.data ?? []}
             access={access.data ?? []}
             load={loadOf(access)}
+            requests={requests.data ?? []}
+            requestsLoad={loadOf(requests)}
             now={now}
+            tick={tick}
             onChanged={reloadAll}
             createOpen={createAccess}
             setCreateOpen={setCreateAccess}

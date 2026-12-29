@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { api, installCommand, type Access, type AccessCheckResult, type Machine, type Network } from '../api'
-import { Ban, Bot, Pencil, Plus, Server, ShieldQuestion, Tag, User, type LucideIcon } from 'lucide-react'
+import { api, installCommand, type Access, type AccessCheckResult, type AccessRequest, type Machine, type Network } from '../api'
+import { Ban, Pencil, Plus, ShieldQuestion } from 'lucide-react'
 import { ask, errorText, notify } from '../components/dialogs'
 import { ICON, Arrow, CopyButton, CountPill, Empty, Group, ListStatus, ListToolbar, Modal, PageHeader, RowMenu, SearchInput, type ListLoad } from '../components/ui'
 import { EmptyState } from '../components/EmptyState'
@@ -8,15 +8,9 @@ import { useCan } from '../permissions'
 import { left, parsePorts, remaining } from '../util'
 import { DurationInput, ONE_HOUR, ttlOf } from '../components/Duration'
 import { Autocomplete, Select } from '../components/Select'
+import { AccessRequests, subjectIcon } from './AccessRequests'
 
 const COLS = { gridTemplateColumns: 'minmax(0, 1.7fr) 16px minmax(0, 1.1fr) minmax(0, 0.7fr) minmax(0, 1fr) 110px 32px' }
-
-function subjectIcon(subject: string): LucideIcon {
-  if (subject.startsWith('node:')) return Server
-  if (subject.startsWith('tag:')) return Tag
-  if (subject.startsWith('agent:')) return Bot
-  return User
-}
 
 const REASON: Record<AccessCheckResult['reason'], string> = {
   open_mesh: 'The network is open: regular machines reach each other.',
@@ -41,7 +35,12 @@ export function AccessView(props: {
   machines: Machine[]
   access: Access[]
   load?: ListLoad
+  /** The requests nobody has answered yet. */
+  requests: AccessRequest[]
+  requestsLoad: ListLoad
   now: number
+  /** Changes with every event. */
+  tick: number
   onChanged: () => void
   createOpen: boolean
   setCreateOpen: (v: boolean) => void
@@ -97,6 +96,9 @@ export function AccessView(props: {
           </>
         }
       />
+      <AccessRequests network={network} pending={props.requests} load={props.requestsLoad} now={now} tick={props.tick} onChanged={props.onChanged} />
+      <section className="access-grants" aria-labelledby="grants-title">
+      <h2 id="grants-title">Access grants</h2>
       <ListToolbar
         action={
           <>
@@ -211,6 +213,7 @@ export function AccessView(props: {
         Access is one-way: the subject initiates, the target only replies. When access expires or is revoked, open
         connections are cut too.
       </p>
+      </section>
 
       <CreateAccess
         open={props.createOpen && canWrite}

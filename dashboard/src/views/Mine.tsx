@@ -2,15 +2,16 @@ import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { api, installCommand } from '../api'
 import { ask, errorText, notify } from '../components/dialogs'
-import { ICON, CountPill, Empty, ListToolbar, Modal, PageHeader, RowMenu } from '../components/ui'
+import { ICON, CountPill, Empty, ListToolbar, LoadError, Modal, PageHeader, RowMenu } from '../components/ui'
 import { EmptyState } from '../components/EmptyState'
 import { Select } from '../components/Select'
 import { useLoad } from '../hooks'
 import { isOnline, rel } from '../util'
+import { AskAccess, AskButton, MyRequests } from './AccessRequests'
 import { CommandBox } from './AddMachine'
 
 // What every local account has, whatever its role (/v1/me): its own machines
-// and the access grants that name it.
+// and the access grants that name it, or that it asks for.
 
 const MACHINE_COLS = { gridTemplateColumns: 'minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.9fr) 32px' }
 const ACCESS_COLS = { gridTemplateColumns: '1.4fr 1.4fr 0.8fr 0.9fr' }
@@ -108,41 +109,60 @@ export function MyMachines({ tick, now }: { tick: number; now: number }) {
 }
 
 export function MyAccess({ tick, now }: { tick: number; now: number }) {
+  const me = useLoad(api.me, [tick])
   const access = useLoad(api.myAccess, [tick])
+  const requests = useLoad(api.myAccessRequests, [tick])
+  const [asking, setAsking] = useState(false)
+  const nets = me.data?.networks ?? []
+  const asked = requests.data ?? []
+  const askButton = nets.length > 0 && <AskButton onClick={() => setAsking(true)} />
+  function reload() {
+    access.reload()
+    requests.reload()
+  }
   return (
     <div className="view">
-      <PageHeader title="My access" description="Active access grants that name you or one of your machines." />
+      <PageHeader title="My access" description="Active access grants that name you or one of your machines, and the access you asked for." />
+      <div className="my-grants">
+      <ListToolbar action={askButton}>
+        <CountPill n={access.data?.length ?? 0} one="grant" many="grants" />
+      </ListToolbar>
       {access.error ? (
-        <Empty>{access.error}</Empty>
-      ) : !access.data ? (
+        <LoadError error={`Could not load your access: ${access.error}`} onRetry={access.reload} />
+      ) : !access.data || (!requests.data && !requests.error) ? (
         <Empty>Loading…</Empty>
+      ) : access.data.length === 0 && asked.length > 0 ? (
+        <Empty>You have no temporary access right now.</Empty>
       ) : access.data.length === 0 ? (
-        <EmptyState scene="access" title="No access yet">
-          Temporary access that someone gives you shows up here.
+        <EmptyState scene="access" title="No access yet" action={askButton}>
+          Temporary access that someone gives you, or that you ask for, shows up here.
         </EmptyState>
       ) : (
-        <>
-          <CountPill n={access.data.length} one="grant" many="grants" />
-          <div className="table-scroll">
-            <div style={{ minWidth: 600 }}>
-              <div className="tbl-head" style={ACCESS_COLS}>
-                <span>From</span>
-                <span>To</span>
-                <span>Ports</span>
-                <span>Expires</span>
-              </div>
-              {access.data.map((a) => (
-                <div key={a.id} className="tbl-row" style={ACCESS_COLS}>
-                  <span className="mono small">{a.subject}</span>
-                  <span className="mono small">{a.target}</span>
-                  <span className="small">{a.ports.length ? a.ports.join(', ') : 'all'}</span>
-                  <span className="small soft">{rel(a.expires_at, now)}</span>
-                </div>
-              ))}
+        <div className="table-scroll">
+          <div style={{ minWidth: 600 }}>
+            <div className="tbl-head" style={ACCESS_COLS}>
+              <span>From</span>
+              <span>To</span>
+              <span>Ports</span>
+              <span>Expires</span>
             </div>
+            {access.data.map((a) => (
+              <div key={a.id} className="tbl-row" style={ACCESS_COLS}>
+                <span className="mono small">{a.subject}</span>
+                <span className="mono small">{a.target}</span>
+                <span className="small">{a.ports.length ? a.ports.join(', ') : 'all'}</span>
+                <span className="small soft">{rel(a.expires_at, now)}</span>
+              </div>
+            ))}
           </div>
-        </>
+        </div>
       )}
+      </div>
+      {requests.error && <LoadError error={`Could not load your requests: ${requests.error}`} onRetry={requests.reload} />}
+      {asked.length > 0 && <MyRequests requests={asked} now={now} onChanged={reload} />}
+      <Modal open={asking} onClose={() => setAsking(false)}>
+        <AskAccess networks={nets} onClose={() => setAsking(false)} onCreated={reload} />
+      </Modal>
     </div>
   )
 }

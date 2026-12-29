@@ -20,7 +20,7 @@ interface Area {
 
 const AREAS: Area[] = [
   { id: 'machines', name: 'Machines', text: 'All machines. Write: rename, tag and remove them.' },
-  { id: 'access', name: 'Temporary access', text: 'Who was given access, to what and until when.', implies: 'Write lets them open network access for themselves.' },
+  { id: 'access', name: 'Temporary access', text: 'Who was given access or asks for it, to what and until when.', implies: 'Write lets them answer requests and open network access for themselves.' },
   { id: 'policy', name: 'Policy', text: 'The rules of who can reach what.', implies: 'Write lets them open network access for themselves.' },
   { id: 'routes', name: 'Routes', text: 'Subnets and exit nodes. Write: approve them.' },
   { id: 'dns', name: 'DNS', text: 'Names and DNS servers of the network.' },

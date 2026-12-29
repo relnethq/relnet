@@ -1,0 +1,17 @@
+/* Access requests: in Temporary access (deciding) and My access (asking). */
+.requests { gap: var(--s-2); }
+.requests-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
+.requests + .access-grants, .my-grants + .requests { margin-top: var(--s-6); padding-top: var(--s-6); border-top: 1px solid var(--border); }
+.access-grants, .my-grants { display: flex; flex-direction: column; }
+.access-grants > h2 { padding-bottom: var(--s-4); font-size: var(--fs-m); line-height: var(--lh-m); font-weight: 600; }
+/* Wraps instead of scrolling: on a phone the buttons are under the text. */
+.request { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-4); padding: var(--s-3) 0; border-bottom: 1px solid var(--border); }
+.request:last-child, .my-grants .tbl-row:last-child { border-bottom: 0; }
+.request-main { flex: 1 1 380px; display: flex; gap: var(--s-3); min-width: 0; }
+.request-what { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-2); font-weight: 500; overflow-wrap: anywhere; }
+.request-side { display: flex; align-items: center; justify-content: flex-end; gap: var(--s-2); margin-left: auto; }
+/* Written by whoever asks: kept apart, so its characters cannot reorder ours. */
+.request-reason { unicode-bidi: isolate; overflow-wrap: anywhere; }
+.request-ports { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); margin: 0; padding: 0; border: 0; min-width: 0; max-height: 200px; overflow-y: auto; }
+.request-ports legend { padding: 0; margin-bottom: var(--s-2); }
+.requests-more { align-self: flex-start; }
