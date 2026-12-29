@@ -25,6 +25,11 @@ export const EVENT_COLOR: Record<string, string> = {
   'access.updated': INDIGO,
   'access.revoked': RED,
   'access.expired': GRAY,
+  'access_request.created': AMBER,
+  'access_request.approved': GREEN,
+  'access_request.denied': RED,
+  'access_request.cancelled': GRAY,
+  'access_request.expired': GRAY,
   'auth_key.created': INDIGO,
   'auth_key.revoked': GRAY,
   'auth_key.rotated': INDIGO,
@@ -63,12 +68,14 @@ const ports = (d: D) => list(d.ports).join(', ')
 const obj = (v: unknown): D => (v && typeof v === 'object' ? (v as D) : {})
 /** `node:db` → `db`: the API's node selectors are machines in the UI. */
 const who = (sel: string) => sel.replace(/^node:/, '')
+const asked = (d: D) => `${who(s(d.subject))} asked for ${who(s(d.target))} on ${ports(d)}`
 
 /** `token:<id>` / `user:<email>` → "API token tok_…" / the email. */
 export function actor(a: string): string {
   if (a.startsWith('token:')) return `API token ${a.slice(6)}`
   if (a.startsWith('user:')) return a.slice(5)
   if (a.startsWith('auto:tag:')) return `auto-approval for tag:${a.slice(9)}`
+  if (a === 'auto:policy') return 'the policy'
   return a || 'someone'
 }
 
@@ -136,6 +143,16 @@ export function describe(e: RelnetEvent): string {
       return `${who(s(d.subject))} → ${who(s(d.target))} :${ports(d)} revoked`
     case 'access.expired':
       return `${who(s(d.subject))} → ${who(s(d.target))} :${ports(d)} expired`
+    case 'access_request.created':
+      return `${asked(d)}, for ${s(d.ttl)}`
+    case 'access_request.approved':
+      return `${asked(d)}: approved by ${actor(s(d.decided_by))}`
+    case 'access_request.denied':
+      return `${asked(d)}: denied by ${actor(s(d.decided_by))}`
+    case 'access_request.cancelled':
+      return `${asked(d)}: cancelled`
+    case 'access_request.expired':
+      return `${asked(d)}: nobody answered in time`
     case 'auth_key.created':
       return `Auth key ${s(d.description) || s(d.id)} created`
     case 'auth_key.revoked':
@@ -221,7 +238,7 @@ const KINDS: { v: string; label: string; match: (t: string) => boolean }[] = [
   { v: 'all', label: 'All events', match: () => true },
   { v: 'machines', label: 'Machines', match: (t) => t.startsWith('node.') && t !== 'node.routes_changed' },
   { v: 'routes', label: 'Routes', match: (t) => t === 'node.routes_changed' },
-  { v: 'access', label: 'Access', match: (t) => t.startsWith('access.') },
+  { v: 'access', label: 'Access', match: (t) => t.startsWith('access.') || t.startsWith('access_request.') },
   { v: 'policy', label: 'Policy', match: (t) => t.startsWith('acl.') },
   { v: 'keys', label: 'Auth keys', match: (t) => t.startsWith('auth_key.') },
   { v: 'tokens', label: 'API tokens', match: (t) => t.startsWith('api_token.') },

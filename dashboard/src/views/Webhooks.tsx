@@ -65,6 +65,7 @@ const webhooksApi = {
 const EVENT_KINDS: { label: string; types: string[] }[] = [
   { label: 'Machines', types: ['node.registered', 'node.updated', 'node.removed', 'node.key_rotated', 'node.key_expired', 'node.key_reuse_detected', 'node.routes_changed'] },
   { label: 'Access grants', types: ['access.created', 'access.updated', 'access.revoked', 'access.expired'] },
+  { label: 'Access requests', types: ['access_request.created', 'access_request.approved', 'access_request.denied', 'access_request.cancelled', 'access_request.expired'] },
   { label: 'Auth keys', types: ['auth_key.created', 'auth_key.revoked'] },
   { label: 'Network', types: ['network.created', 'network.updated', 'network.deleted', 'acl.updated', 'api_token.rotated'] },
   { label: 'Webhooks', types: ['webhook.test', 'webhook.disabled'] },
@@ -475,6 +476,7 @@ function EditWebhook(props: { open: boolean; hook: Webhook | null; network: stri
               value={url}
               onChange={(e) => setUrl(e.target.value)}
             />
+            <span className="hint">A hooks.slack.com address gets a short Slack message instead of the event as JSON.</span>
           </div>
           <div className="field">
             <label htmlFor="wh-desc">Description</label>
