@@ -235,6 +235,11 @@ API client (uses RELNET_API, RELNET_API_TOKEN, RELNET_NETWORK; -json for raw out
       (M7, on a router with -snat-subnet-routes=false, as root) checks that
       <lan-ip> answers through this router and prints the route the LAN
       is missing if not.
+  relnet mcp [-api URL] [-token-file FILE]
+      A Model Context Protocol server on stdin and stdout, for AI agents:
+      list machines, check access, ask for it and see what came of it. Takes
+      an agent token, from RELNET_API_TOKEN or a file only its owner reads.
+      The join key of an approved request is saved in a file, never shown.
   relnet version [-check]
       This binary's version; -check (M7, uses RELNET_API/RELNET_API_TOKEN,
       server token) also shows the control's and the latest release.
@@ -326,6 +331,9 @@ func main() {
 		runSet(os.Args[2:])
 	case "exit-node":
 		runExitNode(os.Args[2:])
+	// Access requests, the MCP server and backups
+	case "mcp":
+		runMCP(os.Args[2:])
 	case "version", "-version", "--version":
 		runVersion(os.Args[2:]) // version.go (I)
 	default: // checkCommand and knownCommands disagree

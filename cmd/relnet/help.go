@@ -187,6 +187,6 @@ var knownCommands = map[string]bool{
 	"nodes": true, "up": true, "down": true, "status": true, "access": true,
 	"events": true, "webhook": true, "dns": true, "acl": true, "token": true,
 	"login": true, "logout": true, "whoami": true, "users": true, "routes": true,
-	"release": true, "service": true, "set": true, "exit-node": true,
+	"release": true, "service": true, "set": true, "exit-node": true, "mcp": true,
 	"version": true, "-version": true, "--version": true,
 }
