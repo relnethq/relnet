@@ -5,6 +5,7 @@ import { ask } from '../components/dialogs'
 import { ICON, CopyButton, CountPill, Empty, ListToolbar, PageHeader, RowMenu } from '../components/ui'
 import { useLoad } from '../hooks'
 import { useCan } from '../permissions'
+import { autoApprovals } from '../requests'
 import { rel } from '../util'
 import type { ViewProps } from './types'
 import './Policy.css'
@@ -21,6 +22,13 @@ export interface AclRule {
   ports?: number[]
   all_ports?: boolean
 }
+/** Access requests approved as soon as they are made (0.13.0). */
+interface AclAccessApprover {
+  src: string[]
+  dst: string[]
+  ports: number[]
+  max_ttl: string
+}
 interface AclTest {
   from: string
   to: string
@@ -30,7 +38,7 @@ interface AclTest {
 export interface AclDocument {
   groups?: Record<string, string[]>
   hosts?: Record<string, string>
-  auto_approvers?: { routes?: Record<string, string[]>; exit_node?: string[] }
+  auto_approvers?: { routes?: Record<string, string[]>; exit_node?: string[]; access?: AclAccessApprover[] }
   tag_owners?: Record<string, string[]>
   members?: string[]
   rules?: AclRule[]
@@ -102,6 +110,7 @@ const SELECTORS: [string, ReactNode][] = [
   ['node:<name>', 'One machine, by its name.'],
   ['user:<email>', "That person's untagged SSO machines."],
   ['group:<name>', 'People in a group. Only in src, members and tag_owners.'],
+  ['agent:<name>', 'Software with an agent token. Only in src of auto_approvers.access.'],
   ['host:<name>', 'A prefix named in hosts, behind a subnet router. In src: machines of that LAN (the router needs LAN ingress).'],
   ['10.0.0.0/8', 'A CIDR behind a subnet router (IPv6 too in dst). In src: LAN machines opening connections into the mesh.'],
   ['src LAN → dst LAN', "Site to site: from one router's LAN to another's, one direction per rule, IPv4."],
@@ -608,6 +617,7 @@ export function Policy(props: ViewProps) {
   const lines = text.split('\n').length
   const shownDoc = viewing ? viewing.acl?.document : (doc ?? current?.document)
   const ruleCount = Array.isArray(shownDoc?.rules) ? shownDoc.rules.length : 0
+  const approvals = autoApprovals(shownDoc)
   const empty = !!current && current.version === 0
   const loading = !base
 
@@ -726,6 +736,8 @@ export function Policy(props: ViewProps) {
                 <dd>Who may enroll machines by SSO at all.</dd>
                 <dt>rules</dt>
                 <dd>Allow src → dst on ports (or all_ports). Anything not allowed is closed.</dd>
+                <dt>auto_approvers</dt>
+                <dd>Routes and access requests approved without asking anybody.</dd>
                 <dt>tests</dt>
                 <dd>Expected allow/deny checks. A policy whose tests fail is never saved.</dd>
               </dl>
@@ -854,6 +866,31 @@ export function Policy(props: ViewProps) {
                   </div>
                 ))}
               </div>
+            )}
+          </section>
+
+          <section className="section">
+            <h2>Automatic access</h2>
+            <p className="muted small">
+              {approvals.length
+                ? 'Access requests that fit one of these are approved at once, without asking anybody.'
+                : 'Somebody has to approve every access request. To approve some at once, add rules with src, dst, ports and max_ttl to auto_approvers.access.'}
+            </p>
+            {approvals.length > 0 && (
+              <dl className="policy-help">
+                {approvals.map((a, i) => (
+                  <div key={i}>
+                    <dt>
+                      <code>
+                        {a.src.join(', ')} → {a.dst.join(', ')}
+                      </code>
+                    </dt>
+                    <dd>
+                      {a.ports.length === 1 ? 'Port' : 'Ports'} {a.ports.join(', ') || '—'}, up to {a.max_ttl || '—'}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
             )}
           </section>
 
