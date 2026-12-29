@@ -25,6 +25,13 @@ export function approval(r: Pick<AccessRequest, 'ports' | 'ttl'>, ports: number[
   return { body: { ...(given.length < r.ports.length && { ports: given }), ...(chosen !== undefined && chosen !== asked && { ttl }) } }
 }
 
+/** When an access would end with a new duration, counted from now; undefined when it keeps its own. */
+export function durationEdit(expires: string, ttl: string | undefined, now: number): { expires: string; longer: boolean } | undefined {
+  const ms = ttl === undefined ? undefined : ttlMs(ttl)
+  if (!ms || ms > 90 * UNIT_MS.d) return undefined
+  return { expires: new Date(now + ms).toISOString(), longer: now + ms > Date.parse(expires) }
+}
+
 export interface AutoApproval {
   src: string[]
   dst: string[]

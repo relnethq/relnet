@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { approval, autoApprovals, durationOf, ttlMs } from '../src/requests.ts'
+import { approval, autoApprovals, durationEdit, durationOf, ttlMs } from '../src/requests.ts'
 
 test('durations of the API in milliseconds', () => {
   assert.equal(ttlMs('90s'), 90_000)
@@ -38,4 +38,13 @@ test('auto-approval rules of a policy, also half-typed', () => {
   for (const doc of [undefined, null, {}, { auto_approvers: null }, { auto_approvers: { access: {} } }, { auto_approvers: { access: [null, 1] } }])
     assert.deepEqual(autoApprovals(doc), [])
   assert.deepEqual(autoApprovals({ auto_approvers: { access: [{ src: 'x' }] } }), [{ src: [], dst: [], ports: [], max_ttl: '' }])
+})
+
+test('editing a duration says when the access would end', () => {
+  const now = Date.parse('2026-01-01T00:00:00Z')
+  const hour = '2026-01-01T01:00:00.000Z'
+  assert.equal(durationEdit(hour, undefined, now), undefined)
+  assert.equal(durationEdit(hour, '91d', now), undefined)
+  assert.deepEqual(durationEdit(hour, '30m', now), { expires: '2026-01-01T00:30:00.000Z', longer: false })
+  assert.deepEqual(durationEdit(hour, '30h', now), { expires: '2026-01-02T06:00:00.000Z', longer: true })
 })

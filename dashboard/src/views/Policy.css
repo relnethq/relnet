@@ -18,7 +18,7 @@
 .policy-main > .policy-banner { margin: 0; }
 .policy-banner .policy-banner-actions { flex: none; display: flex; gap: var(--s-2); }
 
-.policy-start .kv { grid-template-columns: 96px minmax(0, 1fr); }
+.policy-start .kv { grid-template-columns: max-content minmax(0, 1fr); }
 .policy-start .kv dt { font-family: var(--font-code); color: var(--fg-soft); }
 
 /* Editor: line numbers + textarea, same 20px line height. */

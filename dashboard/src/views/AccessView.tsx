@@ -5,7 +5,8 @@ import { ask, errorText, notify } from '../components/dialogs'
 import { ICON, Arrow, CopyButton, CountPill, Empty, Group, ListStatus, ListToolbar, Modal, PageHeader, RowMenu, SearchInput, type ListLoad } from '../components/ui'
 import { EmptyState } from '../components/EmptyState'
 import { useCan } from '../permissions'
-import { left, parsePorts, remaining } from '../util'
+import { durationEdit } from '../requests'
+import { dateTimeOf, left, parsePorts, remaining } from '../util'
 import { DurationInput, ONE_HOUR, ttlOf } from '../components/Duration'
 import { Autocomplete, Select } from '../components/Select'
 import { AccessRequests, subjectIcon } from './AccessRequests'
@@ -222,6 +223,7 @@ export function AccessView(props: {
         subjects={fromOptions}
         targets={toOptions}
         onCreated={props.onChanged}
+        now={now}
       />
       <CreateAccess
         open={!!editing}
@@ -231,6 +233,7 @@ export function AccessView(props: {
         subjects={fromOptions}
         targets={toOptions}
         onCreated={props.onChanged}
+        now={now}
       />
     </div>
   )
@@ -342,6 +345,7 @@ function CreateAccess(props: {
   onCreated: () => void
   /** Edit this active grant instead of creating one (the subject stays). */
   editing?: Access
+  now: number
 }) {
   const edit = props.editing
   const seesPolicy = useCan()('policy:read')
@@ -359,7 +363,8 @@ function CreateAccess(props: {
     setSubject(edit.subject)
     setTarget(edit.target)
     setPorts(edit.ports.join(', '))
-    setTtl({ amount: '', unit: 'h' }) // empty: keep the current expiry
+    // Empty: keep the current expiry. In minutes when under an hour is left.
+    setTtl({ amount: '', unit: Date.parse(edit.expires_at) - Date.now() <= 3_600_000 ? 'm' : 'h' })
     setDescription(edit.description ?? '')
     setError(undefined)
   }, [props.open, edit])
@@ -465,6 +470,7 @@ function CreateAccess(props: {
               <DurationInput id="acc-ttl" value={ttl} onChange={setTtl} optional={edit && 'Keep'} />
             </div>
           </div>
+          {edit && <EndsHint expires={edit.expires_at} ttl={ttlOf(ttl)} now={props.now} />}
           <span className="hint">
             {edit && 'Leave the duration empty to keep the current one. '}Up to 90 days.
             {seesPolicy && (
@@ -499,5 +505,22 @@ function CreateAccess(props: {
         </form>
       )}
     </Modal>
+  )
+}
+
+/** When the edited access ends, and when it would with the duration typed. */
+function EndsHint({ expires, ttl, now }: { expires: string; ttl?: string; now: number }) {
+  const next = durationEdit(expires, ttl, now)
+  if (!next) {
+    return (
+      <span className="hint">
+        Ends in {left(expires, now)} ({dateTimeOf(expires)}).
+      </span>
+    )
+  }
+  return (
+    <span className="hint" style={next.longer ? { color: 'var(--warning-fg)' } : undefined}>
+      Will end in {left(next.expires, now)} ({dateTimeOf(next.expires)}), {next.longer ? 'later' : 'sooner'} than it does now (in {left(expires, now)}).
+    </span>
   )
 }
