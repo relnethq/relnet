@@ -36,6 +36,8 @@ jobs:
             run: '^Test(Demo)?M8b'
           - set: M8 harness
             run: '^TestM8(Compat|Harness)'
+          - set: agent access and backup
+            run: '^Test(AgentAsksForAccess|ControlBackupRestore)$'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

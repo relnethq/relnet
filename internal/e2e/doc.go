@@ -21,6 +21,10 @@
 // approves with its CSRF token. Scenarios: M4a (DNS, ACL), M4b (rotation,
 // expiry), M4c (SSO enrolment, reauth, admin login) and TestDemoM4 (§7).
 //
+// agent_access_test.go runs the real relnet binary, RELNET_BIN or built from this
+// tree: an MCP client asks for access through relnet mcp, and a control
+// server is backed up and restored.
+//
 // Everything else lives in _test.go files: wgnetstack (gVisor) must never be
 // linked into a non-test binary.
 //
