@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, Copy, KeySquare, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { Bot, Check, Copy, KeySquare, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { all, ApiError, auth, req, UNAUTHORIZED, type Network, type User } from '../api'
 import { ask, notify } from '../components/dialogs'
 import { ICON, CopyButton, CountPill, Empty, Group, ListToolbar, Modal, PageHeader, RowMenu, SearchInput } from '../components/ui'
@@ -67,7 +67,7 @@ function message(err: unknown): string {
 // ---- Page
 
 const COLS = { gridTemplateColumns: 'minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 0.7fr) minmax(0, 0.8fr) 32px' }
-type ScopeFilter = 'all' | 'server' | 'network'
+type ScopeFilter = 'all' | 'server' | 'network' | 'agent'
 
 const isExpired = (t: ApiToken, now: number) => t.expires_at !== null && Date.parse(t.expires_at) <= now
 
@@ -93,11 +93,11 @@ export function ApiTokens(props: ViewProps) {
   }
   const q = query.trim().toLowerCase()
   const shown = list
-    .filter((t) => scope === 'all' || (scope === 'server' ? t.network_id === null : t.network_id === network.id))
+    .filter((t) => scope === 'all' || (scope === 'server' ? t.network_id === null : scope === 'agent' ? !!t.subject : t.network_id === network.id))
     .filter(
       (t) =>
         !q ||
-        [t.description, t.id, t.network_id ? netName(t.network_id) : 'server-wide', creator(t)].some((x) =>
+        [t.description, t.id, t.subject ?? '', t.network_id ? netName(t.network_id) : 'server-wide', creator(t)].some((x) =>
           x.toLowerCase().includes(q),
         ),
     )
@@ -132,7 +132,7 @@ export function ApiTokens(props: ViewProps) {
     <div className="view">
       <PageHeader
         title="API tokens"
-        description="Tokens for scripts, the CLI and this dashboard, server-wide or limited to one network. Each secret is shown only once."
+        description="Tokens for scripts, the CLI and this dashboard, server-wide or limited to one network, and for agents that may only ask for access. Each secret is shown only once."
       />
       <ListToolbar
         action={
@@ -152,6 +152,7 @@ export function ApiTokens(props: ViewProps) {
             { value: 'all', label: 'All scopes' },
             { value: 'server', label: 'Server-wide' },
             { value: 'network', label: `This network (${network.name})` },
+            { value: 'agent', label: 'Agents' },
           ]}
         />
       </ListToolbar>
@@ -204,25 +205,27 @@ export function ApiTokens(props: ViewProps) {
                     <div key={t.id} className="tbl-row" style={COLS}>
                       <span className="apitokens-name">
                         <span className="avatar apitokens-avatar">
-                          <KeySquare {...ICON} aria-hidden="true" />
+                          {t.subject ? <Bot {...ICON} aria-hidden="true" /> : <KeySquare {...ICON} aria-hidden="true" />}
                         </span>
                         <span className="cell-stack">
                           <span className="cell-name">
-                            {t.description || 'Untitled token'}
+                            {t.description || t.subject || 'Untitled token'}
                             {mine && <span className="tint green apitokens-this">This browser</span>}
                           </span>
                           <span className="cell-sub">
+                            {t.subject && `${t.subject} · `}
                             {t.id}
                             {t.rotated_at && ` · rotated ${rel(t.rotated_at, now)}`}
                           </span>
                         </span>
                       </span>
-                      <span>
+                      <span className="cell-stack apitokens-scope">
                         {t.network_id === null ? (
                           <span className="tint indigo">Server-wide</span>
                         ) : (
                           <span className="tint gray">{netName(t.network_id)}</span>
                         )}
+                        {t.subject && <span className="cell-sub">Can only ask for access</span>}
                       </span>
                       <span className="small soft apitokens-creator" title={creator(t)}>
                         {creator(t) || <span className="muted">Unknown</span>}
@@ -345,11 +348,16 @@ function CreateToken(props: {
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [secret, setSecret] = useState<string>()
-  const chosen = scope ?? defaultScope
+  const [agent, setAgent] = useState(false)
+  const [name, setName] = useState('')
+  // An agent token always belongs to one network.
+  const chosen = agent ? scope || props.callerNetworkId || props.network.id : scope ?? defaultScope
   const nets = canServer ? props.networks : props.networks.filter((n) => n.id === props.callerNetworkId)
 
   function close() {
     setDescription('')
+    setAgent(false)
+    setName('')
     setScope(undefined)
     setExpiry('90d')
     setCustom('')
@@ -372,6 +380,7 @@ function CreateToken(props: {
         description: description.trim() || undefined,
         network: chosen || undefined,
         ttl: ttl || undefined,
+        subject: agent ? `agent:${name.trim()}` : undefined,
       })
       setSecret(res.token)
       props.onCreated()
@@ -389,12 +398,42 @@ function CreateToken(props: {
         <SecretOnce
           title="API token created"
           token={secret}
-          lead={chosen ? `This token can manage ${scopeName} only.` : 'This token can manage every network on this server.'}
+          lead={agent ? `agent:${name.trim()} can ask for access in ${scopeName} with it, and nothing else.` : chosen ? `This token can manage ${scopeName} only.` : 'This token can manage every network on this server.'}
           onDone={close}
         />
       ) : (
         <form onSubmit={submit} className="add-machine">
           <h2>Create API token</h2>
+          <div className="field">
+            <label htmlFor="tok-for">Used by</label>
+            <Select
+              id="tok-for"
+              value={agent ? 'agent' : 'admin'}
+              onChange={(v) => setAgent(v === 'agent')}
+              options={[
+                { value: 'admin', label: 'Scripts and people that manage relnet' },
+                { value: 'agent', label: 'An agent that may only ask for access' },
+              ]}
+            />
+            {agent && <span className="hint">It cannot see or change anything else. Somebody approves what it asks for, or the policy does.</span>}
+          </div>
+          {agent && (
+            <div className="field">
+              <label htmlFor="tok-agent">Agent name</label>
+              <input
+                id="tok-agent"
+                className="input"
+                placeholder="deploy-bot"
+                required
+                maxLength={128}
+                pattern="[A-Za-z0-9._@+\-]+"
+                title="Letters, digits and . _ @ + -"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+              <span className="hint">Its requests and grants say agent:{name.trim() || 'deploy-bot'}.</span>
+            </div>
+          )}
           <div className="field">
             <label htmlFor="tok-desc">Description</label>
             <input
@@ -406,6 +445,7 @@ function CreateToken(props: {
               onChange={(e) => setDescription(e.target.value)}
             />
           </div>
+          {(!agent || nets.length > 1) && (
           <div className="field">
             <label htmlFor="tok-scope">Scope</label>
             <Select
@@ -413,16 +453,19 @@ function CreateToken(props: {
               value={chosen}
               onChange={setScope}
               options={[
-                ...(canServer ? [{ value: '', label: 'Server-wide (every network)' }] : []),
+                ...(canServer && !agent ? [{ value: '', label: 'Server-wide (every network)' }] : []),
                 ...nets.map((n) => ({ value: n.id, label: `Only ${n.name}` })),
               ]}
             />
-            <span className="hint">
-              {chosen
-                ? 'Can manage machines, keys, access and settings of this network only.'
-                : 'Full control of the server: every network, users and other tokens.'}
-            </span>
+            {!agent && (
+              <span className="hint">
+                {chosen
+                  ? 'Can manage machines, keys, access and settings of this network only.'
+                  : 'Full control of the server: every network, users and other tokens.'}
+              </span>
+            )}
           </div>
+          )}
           <div className="field">
             <label htmlFor="tok-exp">Expires after</label>
             <div className="apitokens-expiry">

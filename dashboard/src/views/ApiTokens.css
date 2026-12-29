@@ -2,6 +2,7 @@
 .apitokens-name { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
 .apitokens-avatar { background: var(--fill-muted); color: var(--fg-soft); }
 .apitokens-this { margin-left: var(--s-2); vertical-align: 1px; }
+.apitokens-scope { align-items: flex-start; }
 .apitokens-creator { overflow-wrap: anywhere; }
 .apitokens-expiry { display: flex; gap: var(--s-2); }
 .apitokens-expiry > * { flex: 1; }
