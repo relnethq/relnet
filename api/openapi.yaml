@@ -244,8 +244,8 @@ info:
     - **Asking** (`/v1/me/access-requests`): a target, ports, a duration
       and a reason, among what `GET /v1/me/targets` lists or any other
       target a grant takes. A requester only ever sees their own requests
-      (anybody else's is `404`) and has at most 20 pending (`409
-      request_limit`).
+      (anybody else's is `404`), has at most 20 pending (`409
+      request_limit`) and makes at most 60 an hour (`429 rate_limited`).
     - **Deciding** (`/v1/networks/{network}/access-requests`): `access:read`
       sees them, `access:write` approves or denies. Whoever approves may
       give fewer of the ports asked for or a shorter duration, never more.
@@ -984,6 +984,11 @@ paths:
       tags: [api-tokens]
       operationId: deleteApiToken
       summary: Delete (revoke) an API token
+      description: |
+        Of an agent token (0.13.0) it also cancels the pending access
+        requests and revokes the active grants its requests became, as
+        `DELETE /v1/networks/{network}/access/{id}` does. Grants made for
+        the same subject with `POST /v1/networks/{network}/access` stay.
       responses:
         "204": { description: Deleted }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -3423,6 +3428,7 @@ paths:
         covers it, the answer is already `approved` (`decided_by:
         auto:policy`) and `access_request.approved` and `access.created`
         follow. With 20 requests pending already: `409 request_limit`.
+        After 60 in an hour, whatever became of them: `429 rate_limited`.
       security: [{ session: [] }, { apiToken: [] }]
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -3448,6 +3454,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
 
   /v1/me/access-requests/{id}:
     parameters:
@@ -5353,7 +5360,7 @@ components:
         ttl:
           allOf: [{ $ref: "#/components/schemas/Ttl" }]
           description: Default 1h, max 90d.
-        reason: { type: string, minLength: 1, maxLength: 200, description: "Kept as one line; control characters are `422`." }
+        reason: { type: string, minLength: 1, maxLength: 200, description: "Kept as one line; control and invisible characters are `422`." }
     AccessRequestApprove:
       type: object
       additionalProperties: false

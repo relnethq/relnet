@@ -317,6 +317,12 @@ func TestAccessRequest_Create(t *testing.T) {
 		{Target: "node:db", Ports: []int{22}, Reason: strings.Repeat("ñ", 201)},
 		{Target: "node:db", Ports: []int{22}, Reason: "a\x1b[2Jb"},
 		{Target: "node:db", Ports: []int{22}, Reason: "a\u202eb"},
+		{Target: "node:db", Ports: []int{22}, Reason: "\u200b"},
+		{Target: "node:db", Ports: []int{22}, Reason: "\u3164"},
+		{Target: "node:db", Ports: []int{22}, Reason: "\u2800"},
+		{Target: "node:db", Ports: []int{22}, Reason: "\u200d\ufe0f"},
+		{Target: "node:db", Ports: []int{22}, Reason: "ok\U000E0041\U000E0042"},
+		{Target: "node:db", Ports: []int{22}, Reason: "ok\U000E0101"},
 		{Target: "node:db", Ports: []int{22}, Reason: "x", TTL: "91d"},
 	} {
 		_, err := agent.CreateAccessRequest(ctx, c)
@@ -334,9 +340,15 @@ func TestAccessRequest_Create(t *testing.T) {
 	if q.Reason != "one two" {
 		t.Fatalf("reason %q", q.Reason)
 	}
+	// Joiners and variation selectors are part of emoji and of some scripts.
+	const visible = "\u26a0\ufe0f \U0001f468\u200d\U0001f4bb \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645"
+	q = must[*cc.AccessRequest](t)(agent.CreateAccessRequest(ctx, cc.AccessRequestCreate{Target: "node:db", Ports: []int{22}, Reason: visible}))
+	if q.Reason != visible {
+		t.Fatalf("reason %q", q.Reason)
+	}
 
 	// At most 20 pending; a cancelled one leaves room.
-	for range 18 {
+	for range 17 {
 		ask(t, agent, "node:db", "", 22)
 	}
 	again := cc.AccessRequestCreate{Target: "node:db", Ports: []int{22}, Reason: "x"}
@@ -358,6 +370,107 @@ func TestAccessRequest_Create(t *testing.T) {
 	}
 	_, err = agent.ListMyAccessRequests(ctx, "open")
 	wantCode(t, err, "invalid_request")
+}
+
+// What is not pending counts too: cancelling and the policy's approval do not
+// make asking free.
+func TestAccessRequest_HourlyLimit(t *testing.T) {
+	e, agent := requestsEnv(t)
+	ctx := context.Background()
+	auto := e.client(e.agentToken("lab", "agent:auto"))
+	must[*cc.ACL](t)(e.admin.PutACL(ctx, "lab", []byte(`{"auto_approvers": {"access": [{"src": ["agent:auto"], "dst": ["node:db"], "ports": [22], "max_ttl": "1h"}]}}`), 0))
+	limited := func(c *cc.Client, retry string) {
+		t.Helper()
+		seq := e.lastSeq()
+		b, _ := json.Marshal(obj{"target": "node:db", "ports": []int{22}, "reason": "x"})
+		req, _ := http.NewRequestWithContext(ctx, "POST", c.BaseURL+"/v1/me/access-requests", strings.NewReader(string(b)))
+		req.Header.Set("Authorization", "Bearer "+c.Token)
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		body, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != 429 || !strings.Contains(string(body), `"rate_limited"`) || resp.Header.Get("Retry-After") != retry {
+			t.Fatalf("over the limit: %d, Retry-After %q, %s", resp.StatusCode, resp.Header.Get("Retry-After"), body)
+		}
+		if got := e.eventTypes(seq); got != "" {
+			t.Fatalf("events %s", got)
+		}
+	}
+	first := ask(t, agent, "node:db", "", 22)
+	if err := agent.CancelMyAccessRequest(ctx, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.clock.Advance(10 * time.Minute)
+	for range 59 {
+		if err := agent.CancelMyAccessRequest(ctx, ask(t, agent, "node:db", "", 22).ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	limited(agent, "3000")
+	for range 60 { // another requester has its own
+		if q := ask(t, auto, "node:db", "", 22); q.Status != "approved" {
+			t.Fatalf("not approved %+v", q)
+		}
+	}
+	limited(auto, "3600")
+	// Room for one when the first is an hour old.
+	e.clock.Advance(50 * time.Minute)
+	ask(t, agent, "node:db", "", 22)
+	limited(agent, "600")
+}
+
+// Revoking an agent token ends the access its requests got: a join key it
+// claimed does not work any more, and a machine that joined leaves.
+func TestAccessRequest_TokenRevokedEndsAccess(t *testing.T) {
+	e, _ := requestsEnv(t)
+	ctx := context.Background()
+	tok := must[*cc.APIToken](t)(e.admin.CreateAPIToken(ctx, cc.APITokenCreate{Network: "lab", Subject: "agent:bot"}))
+	agent, twin := e.client(tok.Token), e.client(e.agentToken("lab", "agent:bot"))
+	granted := func(c *cc.Client) (accessID, key string) {
+		t.Helper()
+		q := ask(t, c, "node:db", "90d", 22)
+		must[*cc.AccessRequest](t)(e.admin.ApproveAccessRequest(ctx, "lab", q.ID, cc.AccessRequestApprove{}))
+		k := must[*cc.AccessRequestClaim](t)(c.ClaimAccessRequest(ctx, q.ID))
+		return k.AccessID, k.JoinKey
+	}
+	register := func(key, name string) error {
+		_, err := e.client(key).Register(ctx, cc.RegisterRequest{PublicKey: wgKey(t), Name: name})
+		return err
+	}
+	joined, key := granted(agent)
+	if err := register(key, "bot"); err != nil {
+		t.Fatal(err)
+	}
+	unused, key := granted(agent)
+	others, twinKey := granted(twin)
+	byHand := must[*cc.Access](t)(e.admin.CreateAccess(ctx, "lab", cc.AccessCreate{Subject: "agent:bot", Target: "node:db", Ports: []int{22}}))
+
+	seq := e.lastSeq()
+	if err := e.admin.RevokeAPIToken(ctx, tok.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.eventTypes(seq); got != "node.removed access.revoked access.revoked api_token.revoked" {
+		t.Fatalf("events %s", got)
+	}
+	for id, want := range map[string]string{joined: "revoked", unused: "revoked", others: "active", byHand.ID: "active"} {
+		if a := must[*cc.Access](t)(e.admin.GetAccess(ctx, "lab", id)); a.Status != want {
+			t.Errorf("grant %+v, want %s", a, want)
+		}
+	}
+	for _, n := range must[[]cc.Node](t)(e.admin.ListNodes(ctx, "lab")) {
+		if n.Name == "bot" {
+			t.Error("its machine is still in the network")
+		}
+	}
+	if err := register(key, "late"); err == nil {
+		t.Error("its unused join key still works")
+	}
+	if err := register(twinKey, "twin"); err != nil {
+		t.Errorf("the join key of another token of the same name: %v", err)
+	}
 }
 
 func TestAccessRequest_Deny(t *testing.T) {
@@ -430,7 +543,7 @@ func TestAccessRequest_RequesterGone(t *testing.T) {
 		t.Fatal(err)
 	}
 	admin.want(204, "DELETE", "/v1/users/"+user.ID, nil, nil)
-	if got := e.eventTypes(seq); got != "access_request.cancelled api_token.revoked access_request.cancelled user.deleted" {
+	if got := e.eventTypes(seq); got != "access_request.cancelled access.revoked api_token.revoked access_request.cancelled user.deleted" {
 		t.Fatalf("events %s", got)
 	}
 	for _, id := range []string{byToken.ID, byUser.ID} {
@@ -477,6 +590,11 @@ func TestAccessRequest_TargetsAndCheck(t *testing.T) {
 	ctx := context.Background()
 	a := must[*cc.Access](t)(e.admin.CreateAccess(ctx, "lab", cc.AccessCreate{Subject: "agent:other", Target: "node:db", Ports: []int{22}}))
 	must[*cc.RegisterResponse](t)(e.client(a.JoinKey).Register(ctx, cc.RegisterRequest{PublicKey: wgKey(t), Name: "hidden"}))
+	// Nor is one that ended and is not swept yet.
+	e.machine("over")
+	if _, err := e.db.Exec(`UPDATE nodes SET expires_at = ? WHERE name = 'over'`, testEpoch.UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
 	var raw json.RawMessage
 	if _, err := agent.Do(ctx, "GET", "/v1/me/targets", nil, &raw, nil); err != nil {
 		t.Fatal(err)
@@ -485,7 +603,7 @@ func TestAccessRequest_TargetsAndCheck(t *testing.T) {
 	if want := `{"network":{"id":"` + net.ID + `","name":"lab"},"machines":[{"name":"db","tags":["staging"]},{"name":"web","tags":[]}]}`; strings.TrimSpace(string(raw)) != want {
 		t.Fatalf("targets %s", raw)
 	}
-	for _, name := range []string{"hidden", "ghost"} {
+	for _, name := range []string{"hidden", "over", "ghost"} {
 		for _, err := range []error{
 			func() error {
 				_, err := agent.CheckMyAccess(ctx, cc.MyAccessCheck{Target: "node:" + name, Port: 22})

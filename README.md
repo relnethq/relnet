@@ -169,16 +169,22 @@ This prints a single-use join key. The machine that joins with it sees only the 
 removed when the time is up. Open connections are cut too. The same call exists in the API, so your own software can
 ask for access and let it expire.
 
-Somebody who may not grant access can ask for it, and somebody who may decides:
+Somebody who may not grant access can ask for it, and somebody who may decides. People ask in the panel, in
+**My access**. Software asks with an agent token (see the next section):
 
 ```sh
-relnet access request -target node:db1 -ports 5432 -ttl 2h -reason "Check the orders migration"
+RELNET_API_TOKEN=$(cat ~/.relnet-agent-token) relnet access request -target node:db1 -ports 5432 -ttl 2h -reason "Check the orders migration"
+```
+
+Whoever decides uses their own token, or **Temporary access** in the panel:
+
+```sh
 relnet access requests -status pending
 relnet access approve <id> -ttl 30m      # as asked for or narrower, never wider
 relnet access deny <id> -reason "Use the replica"
 ```
 
-The panel does the same in **Temporary access**. The policy can approve some requests at once: every port and the
+The policy can approve some requests at once: every port and the
 duration must fit one rule of `auto_approvers.access`.
 
 ```jsonc
@@ -215,6 +221,8 @@ it reaches one, ask for access, see what came of it and cancel. It cannot approv
 the join key is saved in a file that only that user can read; the agent gets the file's path and the `relnet up`
 command that uses it, not the key. That command needs root. The file belongs to the user the agent runs as, so an agent
 that may read any file of that user can read the key too: it works once and ends with the access.
+
+Revoking the agent token also revokes the access it got by asking, with its join keys and machines.
 
 ### Office networks and exit nodes
 

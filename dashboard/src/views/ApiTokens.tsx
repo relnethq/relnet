@@ -112,7 +112,9 @@ export function ApiTokens(props: ViewProps) {
     const name = t.description || t.id
     const warn = mine
       ? 'This browser is signed in with this token: revoking it signs you out of the dashboard right away.'
-      : 'Scripts and tools using it stop working right away.'
+      : t.subject
+        ? `${t.subject} can no longer ask for access. The access it got by asking is revoked too, and its machines leave the network.`
+        : 'Scripts and tools using it stop working right away.'
     if (!(await ask({ title: `Revoke ${name}?`, body: warn, action: 'Revoke', danger: true }))) return
     try {
       await tokensApi.revoke(t.id)

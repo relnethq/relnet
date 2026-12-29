@@ -413,6 +413,10 @@ func (s *Server) deleteAPIToken(r *http.Request, c *caller) (int, any, error) {
 		if err := s.cancelRequestsOf(r.Context(), tx, ch, "requester_token_pk", pk, c.aclAuthor()); err != nil {
 			return err
 		}
+		// Nor does what it got outlive it: a join key it claimed may be unused.
+		if err := s.revokeGrantsOf(r.Context(), tx, ch, pk); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(r.Context(), `DELETE FROM api_tokens WHERE pk = ?`, pk); err != nil {
 			return err
 		}

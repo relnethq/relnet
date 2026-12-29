@@ -5,8 +5,10 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -34,6 +36,7 @@ const (
 
 	requestTTL        = 24 * time.Hour // to decide it
 	maxPendingRequest = 20             // per requester
+	maxHourlyRequests = 60             // per requester, whatever became of them
 	maxRequestReason  = 200            // characters
 
 	autoPolicy = "auto:policy"
@@ -51,6 +54,13 @@ var (
 	errRequesterGone = errf(http.StatusConflict, "requester_gone",
 		"whoever asked can no longer use it: the agent token expired or the account is gone")
 )
+
+// tooManyRequests is the 429 of a requester over maxHourlyRequests.
+func tooManyRequests(retry time.Duration) *apiError {
+	e := errf(http.StatusTooManyRequests, "rate_limited", "at most %d access requests an hour; try again later", maxHourlyRequests)
+	e.headers = http.Header{"Retry-After": {strconv.Itoa(max(1, int(math.Ceil(retry.Seconds()))))}}
+	return e
+}
 
 // accessRequestJSON is the AccessRequest schema.
 type accessRequestJSON struct {
@@ -193,6 +203,27 @@ func (s *Server) cancelRequestsOf(ctx context.Context, tx *sql.Tx, ch *txState, 
 	}
 	for _, pk := range pks {
 		if _, err := s.settleRequest(ctx, tx, ch, pk, requestCancelled, s.now(), by, "", sql.NullInt64{}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// revokeGrantsOf revokes the active grants that agent token tokenPK got with
+// its requests, with their join keys and nodes. What an admin gave its
+// subject with createAccess stays.
+func (s *Server) revokeGrantsOf(ctx context.Context, tx *sql.Tx, ch *txState, tokenPK int64) error {
+	pks, err := requestPKs(ctx, tx, `requester_token_pk = ? AND status = 'approved'
+		AND access_pk IN (SELECT pk FROM access WHERE revoked_at IS NULL AND expires_at > ?)`, tokenPK, ms(s.now()))
+	if err != nil {
+		return err
+	}
+	for _, pk := range pks {
+		a, err := s.loadAccess(ctx, tx, `a.pk = (SELECT access_pk FROM access_requests WHERE pk = ?)`, pk)
+		if err != nil {
+			return err
+		}
+		if err := s.endAccess(ctx, tx, ch, a); err != nil {
 			return err
 		}
 	}
@@ -358,16 +389,31 @@ func (s *Server) checkRequestTarget(ctx context.Context, q querier, networkPK in
 
 // requestReason is text of a person or an agent as it is kept: one line,
 // without the characters that would let it hide or pose as something else
-// in a terminal or a chat.
+// in a terminal or a chat. "" if there is nothing to see in it.
 func requestReason(in string, v *validation) string {
 	out := strings.Join(strings.Fields(in), " ")
 	if utf8.RuneCountInString(out) > maxRequestReason {
 		v.add("reason", "at most %d characters", maxRequestReason)
 	}
-	if strings.ContainsFunc(out, func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) }) {
-		v.add("reason", "no control characters")
+	if strings.ContainsFunc(out, hiddenRune) {
+		v.add("reason", "no control or invisible characters")
+	}
+	if !strings.ContainsFunc(out, func(r rune) bool {
+		return r != '\u2800' && unicode.In(r, unicode.L, unicode.N, unicode.P, unicode.S) // U+2800: a blank symbol
+	}) {
+		return ""
 	}
 	return out
+}
+
+// hiddenRune reports whether r shows nothing itself. The joiners and the
+// variation selectors of emoji and of some scripts are let through.
+func hiddenRune(r rune) bool {
+	switch r {
+	case '\u200c', '\u200d', '\ufe0e', '\ufe0f':
+		return false
+	}
+	return unicode.In(r, unicode.Cc, unicode.Cf, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)
 }
 
 // myTargetsJSON is the MyTargets schema.
@@ -533,6 +579,17 @@ func (s *Server) createAccessRequest(r *http.Request, c *caller) (int, any, erro
 		}
 		if pending >= maxPendingRequest {
 			return errRequestLimit
+		}
+		// Cancelled and auto-approved ones are not pending, but each costs
+		// a row, events and maybe a grant.
+		var oldest int64
+		err = tx.QueryRowContext(ctx, `SELECT q.created_at FROM access_requests q WHERE `+col+` = ? ORDER BY q.pk DESC LIMIT 1 OFFSET ?`,
+			requester, maxHourlyRequests-1).Scan(&oldest)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if wait := fromMS(oldest).Add(time.Hour).Sub(now); err == nil && wait > 0 {
+			return tooManyRequests(wait)
 		}
 		var pk int64
 		if err := tx.QueryRowContext(ctx, `INSERT INTO access_requests

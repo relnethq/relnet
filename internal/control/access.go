@@ -397,58 +397,60 @@ func (s *Server) revokeAccess(r *http.Request, c *caller) (int, any, error) {
 	if err != nil {
 		return 0, nil, err
 	}
-	ctx := r.Context()
-	now := ms(s.now())
-	err = s.tx(ctx, func(tx *sql.Tx, ch *txState) error {
-		res, err := tx.ExecContext(ctx, `UPDATE access SET revoked_at = ?, ended_at = coalesce(ended_at, ?)
-			WHERE pk = ? AND revoked_at IS NULL`, now, now, a.pk)
-		if err != nil {
-			return err
-		}
-		revoked, _ := res.RowsAffected()
-		if _, err := tx.ExecContext(ctx, `UPDATE auth_keys SET revoked_at = ? WHERE access_pk = ? AND revoked_at IS NULL`, now, a.pk); err != nil {
-			return err
-		}
-		rows, err := tx.QueryContext(ctx, `SELECT `+nodeCols+` WHERE n.access_pk = ?`, a.pk)
-		if err != nil {
-			return err
-		}
-		var joined []*nodeRow
-		for rows.Next() {
-			n, err := s.scanNode(rows)
-			if err != nil {
-				rows.Close()
-				return err
-			}
-			joined = append(joined, n)
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			return err
-		}
-		if revoked > 0 {
-			ch.bump(a.networkPK)
-		}
-		for _, n := range joined {
-			if _, err := tx.ExecContext(ctx, `DELETE FROM nodes WHERE pk = ?`, n.pk); err != nil {
-				return err
-			}
-			ch.bump(a.networkPK)
-			ch.emitNodeRemoved(n, ReasonAccessRevoked)
-		}
-		if revoked > 0 {
-			snap, err := s.loadAccess(ctx, tx, `a.pk = ?`, a.pk)
-			if err != nil {
-				return err
-			}
-			ch.emit(&snap.NetworkID, EventAccessRevoked, snap.accessJSON)
-		}
-		return nil
-	})
+	err = s.tx(r.Context(), func(tx *sql.Tx, ch *txState) error { return s.endAccess(r.Context(), tx, ch, a) })
 	if err != nil {
 		return 0, nil, err
 	}
 	return http.StatusNoContent, nil, nil
+}
+
+// endAccess is revokeAccess inside a transaction.
+func (s *Server) endAccess(ctx context.Context, tx *sql.Tx, ch *txState, a *accessRow) error {
+	now := ms(s.now())
+	res, err := tx.ExecContext(ctx, `UPDATE access SET revoked_at = ?, ended_at = coalesce(ended_at, ?)
+		WHERE pk = ? AND revoked_at IS NULL`, now, now, a.pk)
+	if err != nil {
+		return err
+	}
+	revoked, _ := res.RowsAffected()
+	if _, err := tx.ExecContext(ctx, `UPDATE auth_keys SET revoked_at = ? WHERE access_pk = ? AND revoked_at IS NULL`, now, a.pk); err != nil {
+		return err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT `+nodeCols+` WHERE n.access_pk = ?`, a.pk)
+	if err != nil {
+		return err
+	}
+	var joined []*nodeRow
+	for rows.Next() {
+		n, err := s.scanNode(rows)
+		if err != nil {
+			rows.Close()
+			return err
+		}
+		joined = append(joined, n)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if revoked > 0 {
+		ch.bump(a.networkPK)
+	}
+	for _, n := range joined {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM nodes WHERE pk = ?`, n.pk); err != nil {
+			return err
+		}
+		ch.bump(a.networkPK)
+		ch.emitNodeRemoved(n, ReasonAccessRevoked)
+	}
+	if revoked > 0 {
+		snap, err := s.loadAccess(ctx, tx, `a.pk = ?`, a.pk)
+		if err != nil {
+			return err
+		}
+		ch.emit(&snap.NetworkID, EventAccessRevoked, snap.accessJSON)
+	}
+	return nil
 }
 
 // accessNodeExists reports whether a live node is called name in the
