@@ -211,6 +211,11 @@ var gatedRoutes = map[string]gatedRoute{
 	"DELETE /v1/networks/{network}/webhooks/{id}":         {gate: gateAdmin},
 	"GET /v1/networks/{network}/webhooks/{id}/deliveries": {gate: "webhooks:read"},
 	"POST /v1/networks/{network}/webhooks/{id}/test":      {gate: gateAdmin},
+
+	"GET /v1/networks/{network}/access-requests":               {gate: "access:read", status: 501},
+	"GET /v1/networks/{network}/access-requests/{id}":          {gate: "access:read", status: 501},
+	"POST /v1/networks/{network}/access-requests/{id}/approve": {gate: "access:write", status: 501},
+	"POST /v1/networks/{network}/access-requests/{id}/deny":    {gate: "access:write", status: 501},
 }
 
 // holds reports whether a role with perms passes gate.
@@ -227,7 +232,7 @@ func TestRoles_EveryGatedRouteIsListed(t *testing.T) {
 		t.Fatal(err)
 	}
 	gated := map[string]bool{"admin": true, "adminSrv": true, "can": true, "canSrv": true, "anyPermission": true}
-	other := map[string]bool{"withNode": true, "withAuthKey": true, "member": true, "anyToken": true}
+	other := map[string]bool{"withNode": true, "withAuthKey": true, "member": true, "requester": true, "agent": true, "anyToken": true}
 	found := map[string]bool{}
 	for _, m := range regexp.MustCompile(`mux\.Handle\("([A-Z]+ /v1/[^"]*)",\s*(?:s\.(\w+)\()?`).FindAllStringSubmatch(string(src), -1) {
 		route, wrapper := m[1], m[2]
@@ -298,6 +303,8 @@ func matrixPath(t *testing.T, e *env, n int, route string) string {
 			t.Fatal(err)
 		}
 		id = a.ID
+	case strings.Contains(path, "/access-requests/"):
+		id = "areq_x"
 	case strings.Contains(path, "/webhooks/"):
 		id = webhook(t, e, "lab", cc.WebhookCreate{URL: "https://hooks.example.com/x"}).ID
 	case strings.Contains(path, "/invites/"):
@@ -1217,7 +1224,7 @@ func TestMigrationV12ToV13Roles(t *testing.T) {
 	}
 	defer db.Close()
 	var ver int
-	if err := db.QueryRow(`PRAGMA user_version`).Scan(&ver); err != nil || ver != 17 {
+	if err := db.QueryRow(`PRAGMA user_version`).Scan(&ver); err != nil || ver != 18 {
 		t.Fatalf("user_version %d %v", ver, err)
 	}
 	checkV13(t, db)

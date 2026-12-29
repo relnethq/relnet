@@ -349,10 +349,11 @@ func (s *Server) rotateAPIToken(r *http.Request, c *caller) (int, any, error) {
 		var (
 			pk      int64
 			network sql.NullInt64
+			subject sql.NullString
 			hash    []byte
 		)
-		err := tx.QueryRowContext(ctx, `SELECT pk, network_pk, hash FROM api_tokens WHERE id = ?`, r.PathValue("id")).
-			Scan(&pk, &network, &hash)
+		err := tx.QueryRowContext(ctx, `SELECT pk, network_pk, subject, hash FROM api_tokens WHERE id = ?`, r.PathValue("id")).
+			Scan(&pk, &network, &subject, &hash)
 		if errors.Is(err, sql.ErrNoRows) {
 			return notFound("api token")
 		}
@@ -364,7 +365,7 @@ func (s *Server) rotateAPIToken(r *http.Request, c *caller) (int, any, error) {
 			return errForbidden
 		}
 		now := fromMS(ms(s.now()))
-		secret, newHash := newSecret("rlt")
+		secret, newHash := newSecret(tokenPrefix(subject.String))
 		if _, err := tx.ExecContext(ctx, `UPDATE api_tokens SET hash = ?, prev_hash = ?, prev_until = ?, rotated_at = ? WHERE pk = ?`,
 			newHash, hash, ms(now.Add(grace)), ms(now), pk); err != nil {
 			return err

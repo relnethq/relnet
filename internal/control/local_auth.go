@@ -1071,24 +1071,34 @@ func (s *Server) createMyAuthKey(r *http.Request, c *caller) (int, any, error) {
 
 // listMyAccess is GET /v1/me/access: the active access grants that name the
 // person (user:<email>) or one of their machines (node:<name>), as subject
-// or target, in the networks they belong to.
+// or target, in the networks they belong to. For an agent token, those whose
+// subject is its own.
 func (s *Server) listMyAccess(r *http.Request, c *caller) (int, any, error) {
-	ctx := r.Context()
-	_, pks, err := s.myNetworks(ctx, s.db, c)
-	if err != nil {
-		return 0, nil, err
-	}
-	ns, err := s.myNodes(ctx, c, "")
-	if err != nil {
-		return 0, nil, err
-	}
-	names := map[int64][]string{}
-	for _, n := range ns {
-		names[n.networkPK] = append(names[n.networkPK], "node:"+n.Name, "node:"+n.ID)
+	var (
+		ctx   = r.Context()
+		self  = c.subject
+		pks   []int64
+		names = map[int64][]string{}
+	)
+	if self != "" {
+		pks = []int64{*c.tokenNetwork}
+	} else {
+		self = "user:" + c.user.Email
+		var err error
+		if _, pks, err = s.myNetworks(ctx, s.db, c); err != nil {
+			return 0, nil, err
+		}
+		ns, err := s.myNodes(ctx, c, "")
+		if err != nil {
+			return 0, nil, err
+		}
+		for _, n := range ns {
+			names[n.networkPK] = append(names[n.networkPK], "node:"+n.Name, "node:"+n.ID)
+		}
 	}
 	var got []*accessRow
 	for _, pk := range pks {
-		refs := append([]string{"user:" + c.user.Email}, names[pk]...)
+		refs := append([]string{self}, names[pk]...)
 		ph := strings.TrimSuffix(strings.Repeat("?, ", len(refs)), ", ")
 		args := []any{pk, ms(s.now())}
 		for range 2 {

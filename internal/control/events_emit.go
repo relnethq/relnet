@@ -63,6 +63,13 @@ const (
 	// {enabled, by}: looking for new versions, on or off (server-level event).
 	EventServerUpdateCheckChanged = "server.update_check_changed"
 	EventAccessUpdated            = "access.updated" // Access (PATCH .../access/{id})
+	// API 0.13.0 (api/openapi.yaml): AccessRequest + url (the panel's page,
+	// null without a public URL).
+	EventAccessRequestCreated   = "access_request.created"
+	EventAccessRequestApproved  = "access_request.approved"
+	EventAccessRequestDenied    = "access_request.denied"
+	EventAccessRequestCancelled = "access_request.cancelled"
+	EventAccessRequestExpired   = "access_request.expired"
 )
 
 // user.updated sources (data.source, M6).
@@ -96,6 +103,7 @@ var EventTypes = []string{
 	EventUserRoleChanged, EventUserPasswordChanged, EventUserPasswordResetCreated, EventUserTOTPEnabled, EventUserTOTPDisabled, EventRoleCreated, EventRoleUpdated, EventRoleDeleted,
 	EventNodeUpdateRequested, EventNodeUpdateFailed, EventNodeAgentUpdated,
 	EventAccessUpdated, EventServerUpdateRequested, EventServerUpdateCheckChanged,
+	EventAccessRequestCreated, EventAccessRequestApproved, EventAccessRequestDenied, EventAccessRequestCancelled, EventAccessRequestExpired,
 }
 
 // Reasons of node.removed (data.reason).

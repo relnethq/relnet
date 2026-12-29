@@ -200,7 +200,7 @@ func TestMigrationV8ToV9KeepsData(t *testing.T) {
 	}
 	defer db.Close()
 	var ver int
-	if err := db.QueryRow(`PRAGMA user_version`).Scan(&ver); err != nil || ver != 17 || ver != len(control.Migrations) {
+	if err := db.QueryRow(`PRAGMA user_version`).Scan(&ver); err != nil || ver != 18 || ver != len(control.Migrations) {
 		t.Fatalf("user_version %d %v", ver, err)
 	}
 	checkV9(t, db)

@@ -626,7 +626,7 @@ func TestMigrationFromM1KeepsData(t *testing.T) {
 		if aclVersion != 0 || owner.Valid || keyExp.Valid || prevHash.Valid {
 			t.Fatalf("after migration: acl_version=%d owner=%v key_expires_at=%v prev_key_until=%v", aclVersion, owner, keyExp, prevHash)
 		}
-		if ver != control.SchemaVersion || ver != 17 || policy != "open" || version != 7 || endpoints != "[]" ||
+		if ver != control.SchemaVersion || ver != 18 || policy != "open" || version != 7 || endpoints != "[]" ||
 			listenPort.Valid || observedIP.Valid || tags != `["db"]` || endedAt.Valid || nEvents+nHooks+nDeliver != 0 ||
 			probe.Valid || discov != "[]" {
 			t.Fatalf("after migration: v%d policy=%s version=%d endpoints=%s tags=%s", ver, policy, version, endpoints, tags)
@@ -928,7 +928,7 @@ func TestMigrationV3ToV4KeepsData(t *testing.T) {
 	if err := db.QueryRow(`SELECT count(*), max(user_pk), max(prev_hash) FROM api_tokens WHERE id = 'tok_a'`).Scan(&nTokens, &tokUser, &tokPrev); err != nil {
 		t.Fatal(err)
 	}
-	if ver != control.SchemaVersion || ver != 17 || policy != "grants" || version != 9 || aclVersion != 0 || aliases != "[]" ||
+	if ver != control.SchemaVersion || ver != 18 || policy != "grants" || version != 9 || aclVersion != 0 || aliases != "[]" ||
 		keyRot.Valid || keyExp.Valid || humanExp.Valid || probe != "probe" || discov != `["192.0.2.1:1"]` ||
 		owner.Valid || rotatedAt.Valid || expiresAt.Valid || rotateReq.Valid || prevHash != nil || prevUntil.Valid ||
 		nEvents != 1 || nTokens != 1 || tokUser.Valid || tokPrev != nil {

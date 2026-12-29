@@ -734,6 +734,20 @@ func (s *Server) Handler() http.Handler {
 		s.updateBinary(w, r, n)
 	})
 
+	// API 0.13.0 (api/openapi.yaml): access requests (access_requests.go).
+	// What an agent token may use is in agentRoutes too (agent_token.go).
+	mux.Handle("GET /v1/me/targets", s.requester(s.listMyTargets))
+	mux.Handle("POST /v1/me/access/check", s.requester(s.checkMyAccess))
+	mux.Handle("GET /v1/me/access-requests", s.requester(s.listMyAccessRequests))
+	mux.Handle("POST /v1/me/access-requests", s.requester(s.createAccessRequest))
+	mux.Handle("GET /v1/me/access-requests/{id}", s.requester(s.getMyAccessRequest))
+	mux.Handle("DELETE /v1/me/access-requests/{id}", s.requester(s.cancelAccessRequest))
+	mux.Handle("POST /v1/me/access-requests/{id}/claim", s.agent(s.claimAccessRequest))
+	mux.Handle("GET /v1/networks/{network}/access-requests", s.can(permAccessRead, s.listAccessRequests))
+	mux.Handle("GET /v1/networks/{network}/access-requests/{id}", s.can(permAccessRead, s.getAccessRequest))
+	mux.Handle("POST /v1/networks/{network}/access-requests/{id}/approve", s.can(permAccessWrite, s.approveAccessRequest))
+	mux.Handle("POST /v1/networks/{network}/access-requests/{id}/deny", s.can(permAccessWrite, s.denyAccessRequest))
+
 	// The installer with this server as default control: the panel's
 	// "Add machine" command (curl .../install.sh | sudo RELNET_AUTH_KEY=... sh).
 	mux.Handle("GET /install.sh", installer.Handler(s.basePublicURL, s.clusterCfg.version))
@@ -752,7 +766,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /v1/me/machines", s.member(s.listMyMachines))
 	mux.Handle("DELETE /v1/me/machines/{id}", s.member(s.deleteMyMachine))
 	mux.Handle("POST /v1/me/auth-keys", s.member(s.createMyAuthKey))
-	mux.Handle("GET /v1/me/access", s.member(s.listMyAccess))
+	mux.Handle("GET /v1/me/access", s.requester(s.listMyAccess))
 	mux.Handle("PUT /v1/me/password", s.member(s.changeMyPassword))
 
 	mux.Handle("GET /v1/networks/{network}/webhooks", s.can(permWebhooksRead, s.listWebhooks))
@@ -808,6 +822,9 @@ type caller struct {
 	user *userRow
 	// perms are those of user's custom role (roles.go).
 	perms []string
+	// subject is the identity of an agent token, agent:<name>; "" for every
+	// other credential (agent_token.go).
+	subject string
 }
 
 // userRow is an SSO user (users table, M4). Identity is (Issuer, Subject);
@@ -877,7 +894,9 @@ func (s *Server) member(h handlerFunc) http.Handler {
 
 // tokenCaller authenticates an API token: Authorization: Bearer rlt_..., or
 // the panel's session cookie (local_auth.go), which on a request that
-// changes something must come from the panel's own origin (CSRF).
+// changes something must come from the panel's own origin (CSRF). An agent
+// token is refused here on any route but those of agentRoutes, whatever the
+// route's own wrapper lets in.
 func (s *Server) tokenCaller(r *http.Request) (*caller, error) {
 	secret := bearer(r)
 	if secret == "" {
@@ -885,7 +904,7 @@ func (s *Server) tokenCaller(r *http.Request) (*caller, error) {
 			return nil, errCrossOrigin
 		}
 	}
-	if !strings.HasPrefix(secret, "rlt_") {
+	if !strings.HasPrefix(secret, "rlt_") && !strings.HasPrefix(secret, agentTokenPrefix+"_") {
 		return nil, errUnauthorized
 	}
 	var (
@@ -902,16 +921,17 @@ func (s *Server) tokenCaller(r *http.Request) (*caller, error) {
 		uName   sql.NullString
 		uRole   sql.NullString
 		perms   sql.NullString
+		subject sql.NullString
 	)
 	now := s.now()
 	hash := hashSecret(secret)
 	// M4: during a rotation's grace period the previous secret works
 	// too (prev_hash until prev_until).
 	err := s.db.QueryRowContext(r.Context(),
-		`SELECT t.pk, t.id, t.network_pk, t.expires_at, t.user_pk, u.id, u.issuer, u.sub, u.email, u.name, u.role, ro.permissions
+		`SELECT t.pk, t.id, t.network_pk, t.expires_at, t.user_pk, t.subject, u.id, u.issuer, u.sub, u.email, u.name, u.role, ro.permissions
 		FROM api_tokens t LEFT JOIN users u ON u.pk = t.user_pk LEFT JOIN roles ro ON ro.id = u.role
 		WHERE t.hash = ? OR (t.prev_hash = ? AND t.prev_until > ?)`,
-		hash, hash, ms(now)).Scan(&pk, &id, &network, &expires, &userPK, &uID, &uIss, &uSub, &uEmail, &uName, &uRole, &perms)
+		hash, hash, ms(now)).Scan(&pk, &id, &network, &expires, &userPK, &subject, &uID, &uIss, &uSub, &uEmail, &uName, &uRole, &perms)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, errUnauthorized
 	}
@@ -925,6 +945,12 @@ func (s *Server) tokenCaller(r *http.Request) (*caller, error) {
 	c := &caller{scope: id, tokenPK: pk}
 	if network.Valid {
 		c.tokenNetwork = &network.Int64
+	}
+	if subject.Valid {
+		c.subject = subject.String
+		if !agentRoutes[r.Pattern] {
+			return nil, errForbidden
+		}
 	}
 	if userPK.Valid {
 		if !uID.Valid { // its user is gone (the row cascades; belt and braces)

@@ -235,8 +235,8 @@ func (s *Server) deleteUser(r *http.Request, c *caller) (int, any, error) {
 	return http.StatusNoContent, nil, nil
 }
 
-// whoami is GET /v1/whoami ({token_id, network_id, user?} of the caller's
-// own token).
+// whoami is GET /v1/whoami ({token_id, network_id, user?, subject?} of the
+// caller's own token).
 func (s *Server) whoami(r *http.Request, c *caller) (int, any, error) {
 	out := struct {
 		TokenID   string    `json:"token_id"`
@@ -246,11 +246,16 @@ func (s *Server) whoami(r *http.Request, c *caller) (int, any, error) {
 		// what it may do otherwise (all of them for an admin).
 		Admin       bool     `json:"admin"`
 		Permissions []string `json:"permissions"`
+		// Subject is agent:<name> for an agent token, else null.
+		Subject *string `json:"subject"`
 	}{TokenID: c.scope, Admin: c.isAdmin(), Permissions: c.perms}
 	if out.Admin {
 		out.Permissions = Permissions
 	} else if out.Permissions == nil {
 		out.Permissions = []string{}
+	}
+	if c.subject != "" {
+		out.Subject = &c.subject
 	}
 	ctx := r.Context()
 	if c.tokenNetwork != nil {

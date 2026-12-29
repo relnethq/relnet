@@ -20,7 +20,7 @@ import (
 // its own transaction together with the PRAGMA user_version bump, so a crash
 // leaves the database at a well-defined version. Append-only: never edit a
 // migration that has shipped.
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9, schemaV10, schemaV11, schemaV12, schemaV13, schemaV14, schemaV15, schemaV16, schemaV17}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9, schemaV10, schemaV11, schemaV12, schemaV13, schemaV14, schemaV15, schemaV16, schemaV17, schemaV18}
 
 // schemaV1 is the M1 schema. It is idempotent (IF NOT EXISTS) because M1
 // databases were created without setting user_version (they read as 0).
@@ -515,6 +515,42 @@ ALTER TABLE users ADD COLUMN totp_secret BLOB;
 ALTER TABLE users ADD COLUMN totp_enabled_at INTEGER;
 ALTER TABLE users ADD COLUMN totp_last_step INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE users ADD COLUMN totp_recovery TEXT NOT NULL DEFAULT '[]';
+`
+
+// schemaV18: agent tokens (agent_token.go) and access requests
+// (access_requests.go). api_tokens.subject is agent:<name>, NULL for every
+// other token. A request belongs to a person (requester_user_pk) or to an
+// agent token (requester_token_pk); subject is who the grant would be for.
+// status is pending, approved, denied, cancelled or expired; expires_at is
+// when a pending one lapses, ttl_ms what was asked for. decided_by is
+// user:<email>, token:<id> or auto:policy (NULL: nobody, it expired) and
+// access_pk the grant it became, whose join key was minted at claimed_at.
+const schemaV18 = `
+ALTER TABLE api_tokens ADD COLUMN subject TEXT;
+CREATE TABLE access_requests (
+	pk                 INTEGER PRIMARY KEY,
+	id                 TEXT NOT NULL UNIQUE,
+	network_pk         INTEGER NOT NULL REFERENCES networks(pk) ON DELETE CASCADE,
+	requester_user_pk  INTEGER REFERENCES users(pk) ON DELETE SET NULL,
+	requester_token_pk INTEGER REFERENCES api_tokens(pk) ON DELETE SET NULL,
+	subject            TEXT NOT NULL,
+	target             TEXT NOT NULL,
+	ports              TEXT NOT NULL,
+	ttl_ms             INTEGER NOT NULL,
+	reason             TEXT NOT NULL,
+	status             TEXT NOT NULL DEFAULT 'pending',
+	created_at         INTEGER NOT NULL,
+	expires_at         INTEGER NOT NULL,
+	decided_at         INTEGER,
+	decided_by         TEXT,
+	decision_reason    TEXT NOT NULL DEFAULT '',
+	access_pk          INTEGER REFERENCES access(pk) ON DELETE SET NULL,
+	claimed_at         INTEGER
+);
+CREATE INDEX access_requests_network ON access_requests(network_pk, pk);
+CREATE INDEX access_requests_user ON access_requests(requester_user_pk, pk) WHERE requester_user_pk IS NOT NULL;
+CREATE INDEX access_requests_token ON access_requests(requester_token_pk, pk) WHERE requester_token_pk IS NOT NULL;
+CREATE INDEX access_requests_pending ON access_requests(expires_at) WHERE status = 'pending';
 `
 
 // pathbindULA is the ULA prefix pathbind uses for WireGuard's virtual

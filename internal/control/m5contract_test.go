@@ -133,7 +133,7 @@ func TestMigrationV5ToV6KeepsData(t *testing.T) {
 			t.Fatalf("%s: %v", q.sql, err)
 		}
 	}
-	if ver != len(control.Migrations) || ver != 17 || version != 9 || search != 0 || tagNames != 1 ||
+	if ver != len(control.Migrations) || ver != 18 || version != 9 || search != 0 || tagNames != 1 ||
 		name != "db" || caps != "[]" || groups != "[]" {
 		t.Fatalf("after migration: ver %d version %d search %d tag_names %d name %q caps %q groups %q",
 			ver, version, search, tagNames, name, caps, groups)

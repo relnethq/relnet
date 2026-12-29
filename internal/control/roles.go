@@ -23,6 +23,9 @@ import (
 //   - A custom role has /v1/me plus its permissions. They are read on every
 //     request, so a change applies at once to open sessions.
 //
+// An agent token (agent_token.go) has no role and no permission: it only
+// gets the routes of agentRoutes.
+//
 // Routes are denied unless they say otherwise: s.admin is for admins and
 // API tokens, s.can(permission) also lets in the roles that hold it.
 
@@ -81,8 +84,12 @@ func normalPermissions(perms []string) []string {
 }
 
 // isAdmin reports whether c may do everything its network scope allows: an
-// API token, an SSO admin's (relnet login) or an admin account.
+// API token (not an agent's), an SSO admin's (relnet login) or an admin
+// account.
 func (c *caller) isAdmin() bool {
+	if c.subject != "" {
+		return false
+	}
 	return c.user == nil || c.user.role == "" || c.user.role == roleAdmin
 }
 

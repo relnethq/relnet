@@ -108,3 +108,6 @@ func (s *Server) SpendTOTPAttempts(pk int64) {
 	for s.limitTOTP(pk) == nil {
 	}
 }
+
+// AgentRoute reports whether agentRoutes opens route to agent tokens.
+func AgentRoute(route string) bool { return agentRoutes[route] }

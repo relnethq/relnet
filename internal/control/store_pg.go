@@ -313,6 +313,7 @@ var Tables = []Table{
 	{"users", "pk"},
 	{"api_tokens", "pk"},
 	{"access", "pk"},
+	{"access_requests", "pk"},
 	{"auth_keys", "pk"},
 	{"nodes", "pk"},
 	{"idempotency", ""},

@@ -271,22 +271,25 @@ type apiTokenJSON struct {
 	Token     string     `json:"token,omitempty"`
 	// CreatedBy is user:<email> or token:<id>; null if unknown.
 	CreatedBy *string `json:"created_by"`
+	// Subject is agent:<name> for an agent token (agent_token.go), else null.
+	Subject *string `json:"subject"`
 }
 
-const apiTokenCols = `t.pk, t.id, net.id, t.description, t.created_at, t.expires_at, t.last_used_at, u.id, t.rotated_at, t.created_by
+const apiTokenCols = `t.pk, t.id, net.id, t.description, t.created_at, t.expires_at, t.last_used_at, u.id, t.rotated_at, t.created_by, t.subject
 	FROM api_tokens t LEFT JOIN networks net ON net.pk = t.network_pk LEFT JOIN users u ON u.pk = t.user_pk`
 
 func scanAPIToken(sc interface{ Scan(...any) error }) (int64, apiTokenJSON, error) {
 	var (
 		pk                         int64
 		t                          apiTokenJSON
-		network, user, by          sql.NullString
+		network, user, by, subject sql.NullString
 		created                    int64
 		expires, lastUsed, rotated sql.NullInt64
 	)
-	err := sc.Scan(&pk, &t.ID, &network, &t.Description, &created, &expires, &lastUsed, &user, &rotated, &by)
+	err := sc.Scan(&pk, &t.ID, &network, &t.Description, &created, &expires, &lastUsed, &user, &rotated, &by, &subject)
 	t.NetworkID, t.CreatedAt, t.ExpiresAt, t.LastUsedAt = optString(network), fromMS(created), optTime(expires), optTime(lastUsed)
 	t.UserID, t.RotatedAt, t.CreatedBy = optString(user), optTime(rotated), optString(by)
+	t.Subject = optString(subject)
 	return pk, t, err
 }
 
@@ -325,6 +328,8 @@ func (s *Server) createAPIToken(r *http.Request, c *caller) (int, any, error) {
 		Network     string `json:"network"`
 		Description string `json:"description"`
 		TTL         string `json:"ttl"`
+		// Subject makes it an agent token (agent_token.go).
+		Subject string `json:"subject"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		return 0, nil, err
@@ -332,6 +337,14 @@ func (s *Server) createAPIToken(r *http.Request, c *caller) (int, any, error) {
 	var v validation
 	if len(req.Description) > 200 {
 		v.add("description", "at most 200 characters")
+	}
+	if req.Subject != "" {
+		if !validAgentSubject(req.Subject) {
+			v.add("subject", "must be agent:<name>, e.g. agent:deploy-bot")
+		}
+		if req.Network == "" {
+			v.add("network", "an agent token belongs to one network")
+		}
 	}
 	var expires *time.Time
 	if req.TTL != "" {
@@ -361,11 +374,14 @@ func (s *Server) createAPIToken(r *http.Request, c *caller) (int, any, error) {
 		networkPK = sql.NullInt64{Int64: n.pk, Valid: true}
 		out.NetworkID = &n.ID
 	}
-	secret, hash := newSecret("rlt")
+	if req.Subject != "" {
+		out.Subject = &req.Subject
+	}
+	secret, hash := newSecret(tokenPrefix(req.Subject))
 	err := s.tx(r.Context(), func(tx *sql.Tx, ch *txState) error {
 		if _, err := tx.ExecContext(r.Context(),
-			`INSERT INTO api_tokens (id, network_pk, description, hash, created_at, expires_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			out.ID, networkPK, out.Description, hash, ms(out.CreatedAt), nullMS(expires), author); err != nil {
+			`INSERT INTO api_tokens (id, network_pk, description, hash, created_at, expires_at, created_by, subject) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			out.ID, networkPK, out.Description, hash, ms(out.CreatedAt), nullMS(expires), author, out.Subject); err != nil {
 			return err
 		}
 		ch.emit(out.NetworkID, EventAPITokenCreated, out) // M6 (Q16); no secret yet
