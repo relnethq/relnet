@@ -72,10 +72,13 @@ type AuthKeyRotate struct {
 }
 
 // APITokenCreate is POST /v1/api-tokens ("" Network = server-scoped).
+// Subject (agent:<name>; needs Network) makes it an agent token, which
+// can only ask for access for that subject.
 type APITokenCreate struct {
 	Network     string `json:"network,omitempty"`
 	Description string `json:"description,omitempty"`
 	TTL         string `json:"ttl,omitempty"`
+	Subject     string `json:"subject,omitempty"`
 }
 
 // ---- auth keys (M6 CLI; the endpoints exist since M1) ----

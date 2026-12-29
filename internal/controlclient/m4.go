@@ -25,6 +25,8 @@ type APIToken struct {
 	Token       string     `json:"token,omitempty"`
 	// user:<email> | token:<id> of whoever created it; nil = unknown.
 	CreatedBy *string `json:"created_by"`
+	// agent:<name> of an agent token; nil for any other.
+	Subject *string `json:"subject"`
 }
 
 type APITokenRotate struct {
@@ -139,6 +141,7 @@ type Whoami struct {
 	TokenID   string  `json:"token_id"`
 	NetworkID *string `json:"network_id"`
 	User      *User   `json:"user"`
+	Subject   *string `json:"subject"` // agent:<name> of an agent token
 }
 
 type LoginStart struct {
