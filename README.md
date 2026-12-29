@@ -169,6 +169,41 @@ This prints a single-use join key. The machine that joins with it sees only the 
 removed when the time is up. Open connections are cut too. The same call exists in the API, so your own software can
 ask for access and let it expire.
 
+Somebody who may not grant access can ask for it, and somebody who may decides:
+
+```sh
+relnet access request -target node:db1 -ports 5432 -ttl 2h -reason "Check the orders migration"
+relnet access requests -status pending
+relnet access approve <id> -ttl 30m      # as asked for or narrower, never wider
+relnet access deny <id> -reason "Use the replica"
+```
+
+### 6. Let an AI agent ask for access
+
+`relnet mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server that an AI agent runs over stdin and
+stdout; it listens on no port. Give it an **agent token**, which can only ask for access, for one identity:
+
+```sh
+(umask 077; relnet token create -network lab -subject agent:helper > ~/.relnet-agent-token)
+```
+
+```json
+{
+  "mcpServers": {
+    "relnet": {
+      "command": "relnet",
+      "args": ["mcp", "-api", "https://relnet.example.com", "-token-file", "/home/alice/.relnet-agent-token"]
+    }
+  }
+}
+```
+
+The token can also come from `RELNET_API_TOKEN`, but never from an argument. The agent can list machines, check whether
+it reaches one, ask for access, see what came of it and cancel. It cannot approve anything. Once a request is approved,
+the join key is saved in a file that only that user can read; the agent gets the file's path and the `relnet up`
+command that uses it, not the key. That command needs root. The file belongs to the user the agent runs as, so an agent
+that may read any file of that user can read the key too: it works once and ends with the access.
+
 ### Office networks and exit nodes
 
 Arguments after `--` go to the agent. On a machine in the office, and on the server you want to go out through:
@@ -190,6 +225,7 @@ sudo relnet set -exit-node exit1     # go out to the Internet through exit1 (off
 
 - **Connects machines behind NAT**, with no open ports: STUN, hole punching and a built-in relay as a fallback.
 - **Access rules** with tags, groups, tests, version history and rollback, plus temporary access that expires.
+- **Access requests**: people and AI agents ask, somebody approves. AI agents do it through `relnet mcp`.
 - **Private DNS**: `app1.relnet`, aliases, and your office's DNS for its own domains.
 - **Key rotation** without dropping connections, and optional key expiry.
 - **People**: local accounts with invitations and roles, or single sign-on with any OIDC provider, including its
