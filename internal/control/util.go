@@ -7,13 +7,14 @@ import (
 	"encoding/base32"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
+
+	"relnet/internal/ttl"
 )
 
 var b32 = base32.StdEncoding.WithPadding(base32.NoPadding)
@@ -40,43 +41,13 @@ func hashSecret(s string) []byte {
 
 var (
 	dnsLabel  = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
-	ttlFormat = regexp.MustCompile(`^([0-9]+d)?([0-9]+h)?([0-9]+m)?([0-9]+s)?$`)
 	subjectRe = regexp.MustCompile(`^([a-z][a-z0-9-]{0,31}):([A-Za-z0-9._@+-]{1,128})$`)
 )
 
 // parseTTL accepts "90s", "30m", "1h30m", "7d".
-func parseTTL(s string) (time.Duration, error) {
-	if len(s) < 2 || !ttlFormat.MatchString(s) {
-		return 0, errors.New("must be a duration like 90s, 30m, 1h or 7d")
-	}
-	var days int64
-	if i := strings.IndexByte(s, 'd'); i >= 0 {
-		days, _ = strconv.ParseInt(s[:i], 10, 64)
-		s = s[i+1:]
-	}
-	d := time.Duration(days) * 24 * time.Hour
-	if s != "" {
-		rest, err := time.ParseDuration(s)
-		if err != nil {
-			return 0, err
-		}
-		d += rest
-	}
-	if d <= 0 {
-		return 0, errors.New("must be positive")
-	}
-	return d, nil
-}
+func parseTTL(s string) (time.Duration, error) { return ttl.Parse(s) }
 
-func formatTTL(d time.Duration) string {
-	if d%(24*time.Hour) == 0 {
-		return fmt.Sprintf("%dd", d/(24*time.Hour))
-	}
-	s := d.String()
-	s = strings.TrimSuffix(s, "0s")
-	s = strings.TrimSuffix(s, "0m")
-	return s
-}
+func formatTTL(d time.Duration) string { return ttl.Format(d) }
 
 func ms(t time.Time) int64 { return t.UnixMilli() }
 
