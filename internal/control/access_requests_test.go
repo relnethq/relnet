@@ -83,7 +83,7 @@ func TestAccessRequest_ApproveAndClaim(t *testing.T) {
 		t.Fatalf("approved %+v %+v", ok, ok.Access)
 	}
 	a := must[*cc.Access](t)(e.admin.GetAccess(ctx, "lab", ok.Access.ID))
-	if a.Subject != "agent:bot" || a.Target != "node:db" || !slices.Equal(a.Ports, []int{5432}) || !a.ExpiresAt.Equal(end) {
+	if a.Subject != "agent:bot" || a.Target != "node:db" || !slices.Equal(a.Ports, []int{5432}) || !a.ExpiresAt.Equal(end) || a.Description != q.Reason {
 		t.Fatalf("grant %+v", a)
 	}
 	var keys int
@@ -145,6 +145,21 @@ func TestAccessRequest_ApproveAndClaim(t *testing.T) {
 		_, err = agent.ClaimAccessRequest(ctx, q.ID)
 		wantCode(t, err, "access_not_active")
 	}
+}
+
+// A grant's description is the reason, so it is counted in characters too.
+func TestAccess_DescriptionCharacters(t *testing.T) {
+	e, agent := requestsEnv(t)
+	ctx := context.Background()
+	q := ask(t, agent, "node:db", "", 22)
+	ok := must[*cc.AccessRequest](t)(e.admin.ApproveAccessRequest(ctx, "lab", q.ID, cc.AccessRequestApprove{}))
+	path, long := "/v1/networks/lab/access/"+ok.Access.ID, strings.Repeat("ñ", 200)
+	var a cc.Access
+	if _, err := e.admin.Do(ctx, "PATCH", path, map[string]string{"description": long}, &a, nil); err != nil || a.Description != long {
+		t.Fatalf("200 characters: %v %+v", err, a)
+	}
+	_, err := e.admin.Do(ctx, "PATCH", path, map[string]string{"description": long + "ñ"}, &a, nil)
+	wantCode(t, err, "validation_failed")
 }
 
 func TestAccessRequest_ClaimAtOnce(t *testing.T) {

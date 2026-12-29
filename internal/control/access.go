@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"relnet/internal/policy"
 )
@@ -292,7 +293,7 @@ func (s *Server) createAccess(r *http.Request, c *caller) (int, any, error) {
 	}
 	ports := accessPorts(req.Ports, &v)
 	ttl := accessTTL(req.TTL, &v)
-	if len(req.Description) > 200 {
+	if utf8.RuneCountInString(req.Description) > 200 {
 		v.add("description", "at most 200 characters")
 	}
 	if err := v.err(); err != nil {
@@ -573,7 +574,7 @@ func (s *Server) updateAccess(r *http.Request, c *caller) (int, any, error) {
 		}
 	}
 	if req.Description != nil {
-		if desc = *req.Description; len(desc) > 200 {
+		if desc = *req.Description; utf8.RuneCountInString(desc) > 200 {
 			v.add("description", "at most 200 characters")
 		}
 	}

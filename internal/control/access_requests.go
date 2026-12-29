@@ -187,7 +187,7 @@ func (s *Server) settleRequest(ctx context.Context, tx *sql.Tx, ch *txState, pk 
 // The caller checked them, the target and the requester.
 func (s *Server) approveRequest(ctx context.Context, tx *sql.Tx, ch *txState, q *accessRequestRow, ports []int, ttl time.Duration, by string) (*accessRequestRow, error) {
 	a, err := s.insertAccess(ctx, tx, ch, newGrant{networkPK: q.networkPK, subject: q.Subject, target: q.Target, ports: ports, ttl: ttl,
-		description: "Access request " + q.ID})
+		description: q.Reason})
 	if err != nil {
 		return nil, err
 	}
