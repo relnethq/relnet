@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -246,6 +247,35 @@ func TestCLI_AccessRequests(t *testing.T) {
 	for _, s := range []string{"request", "requests", "approve", "deny"} {
 		if !slices.ContainsFunc(groups["access"], func(c subcmd) bool { return c.name == s }) || accessReqUsage[s] == "" {
 			t.Errorf("access %s has no help", s)
+		}
+	}
+}
+
+// Against the real server: only an agent token asks here, and any other
+// credential of the CLI is told what to do instead.
+func TestCLI_AccessRequestCredential(t *testing.T) {
+	admin := kControl(t)
+	ctx := context.Background()
+	mustK[*cc.Network](t)(admin.CreateNetwork(ctx, "lab"))
+	client := func(req cc.APITokenCreate) *cc.Client {
+		return &cc.Client{BaseURL: admin.BaseURL, Token: mustK[*cc.APIToken](t)(admin.CreateAPIToken(ctx, req)).Token}
+	}
+	cmds := []accessReqOpts{
+		{sub: "request", target: "tag:db", ports: "22", reason: "x"},
+		{sub: "requests", mine: true},
+	}
+	for _, o := range cmds {
+		for _, c := range []*cc.Client{admin, client(cc.APITokenCreate{Network: "lab"})} {
+			err := accessReqCmd(ctx, c, o, io.Discard, io.Discard)
+			if err == nil || !strings.Contains(err.Error(), "agent token") || !strings.Contains(err.Error(), "My access") {
+				t.Errorf("%s without an agent token: %v", o.sub, err)
+			}
+		}
+	}
+	agent := client(cc.APITokenCreate{Network: "lab", Subject: "agent:bot"})
+	for _, o := range cmds {
+		if err := accessReqCmd(ctx, agent, o, io.Discard, io.Discard); err != nil {
+			t.Errorf("%s with an agent token: %v", o.sub, err)
 		}
 	}
 }

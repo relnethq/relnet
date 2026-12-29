@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"strconv"
 	"text/tabwriter"
@@ -31,7 +32,7 @@ func runAccessRequests(args []string) {
 		fs.StringVar(&o.reason, "reason", "", "why, for whoever decides (at most 200 characters)")
 	case "requests":
 		fs.StringVar(&o.status, "status", "", "pending, approved, denied, cancelled or expired")
-		fs.BoolVar(&o.mine, "mine", false, "only your own requests")
+		fs.BoolVar(&o.mine, "mine", false, "only the requests of the agent token in use")
 	case "approve":
 		fs.StringVar(&o.ports, "ports", "", "give only these of the ports asked for, comma-separated")
 		fs.StringVar(&o.ttl, "ttl", "", "give it for less time than asked for, e.g. 30m")
@@ -86,7 +87,7 @@ func accessReqCmd(ctx context.Context, c *cc.Client, o accessReqOpts, stdout, st
 		}
 		r, err := c.CreateAccessRequest(ctx, cc.AccessRequestCreate{Network: o.network, Target: o.target, Ports: ports, TTL: o.ttl, Reason: o.reason})
 		if err != nil {
-			return err
+			return ownRequestsError(err)
 		}
 		if o.json {
 			return writeJSON(stdout, r)
@@ -99,6 +100,7 @@ func accessReqCmd(ctx context.Context, c *cc.Client, o accessReqOpts, stdout, st
 		var err error
 		if o.mine {
 			list, err = c.ListMyAccessRequests(ctx, o.status)
+			err = ownRequestsError(err)
 		} else {
 			list, err = c.ListAccessRequests(ctx, o.network, o.status)
 		}
@@ -137,6 +139,17 @@ func accessReqCmd(ctx context.Context, c *cc.Client, o accessReqOpts, stdout, st
 	}
 	fmt.Fprintln(stderr, accessReqLine(r))
 	return nil
+}
+
+// ownRequestsError explains the 403 of a credential that is nobody who may
+// ask: people only have one that does in the panel, their session.
+func ownRequestsError(err error) error {
+	var e *cc.Error
+	if errors.As(err, &e) && e.Status == http.StatusForbidden {
+		return fmt.Errorf("this needs an agent token in RELNET_API_TOKEN (relnet token create -network NET -subject agent:<name>); "+
+			"people ask for access in the web panel, in My access: %w", err)
+	}
+	return err
 }
 
 // accessReqLine says what became of a request, with what was given once it
