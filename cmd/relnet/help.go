@@ -47,6 +47,10 @@ var groups = map[string][]subcmd{
 		{"list", "list the grants"},
 		{"revoke", "revoke a grant"},
 		{"check", "whether a connection is allowed now (exit 1 when denied)"},
+		{"request", "ask for access for yourself"},
+		{"requests", "list the access requests (-mine: your own)"},
+		{"approve", "approve an access request, as asked or narrower"},
+		{"deny", "deny an access request"},
 	},
 	"acl": {
 		{"get", "print the ACL"},

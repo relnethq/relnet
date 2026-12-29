@@ -21,6 +21,7 @@ func runTokenM6(args []string) {
 	o := tokenOpts{sub: args[0]}
 	if o.sub == "create" {
 		fs.StringVar(&o.req.Network, "network", "", "network ID or name (default: a server-scoped token)")
+		fs.StringVar(&o.req.Subject, "subject", "", "agent:<name>: an agent token, which can only ask for access for that identity (needs -network)")
 		fs.StringVar(&o.req.TTL, "ttl", "", "validity, e.g. 30d (default: never expires)")
 		fs.StringVar(&o.req.Description, "description", "", "free text")
 	}
@@ -63,7 +64,7 @@ func tokenCmd(ctx context.Context, c *cc.Client, o tokenOpts, stdout, stderr io.
 			}
 		}
 		tw := tabwriter.NewWriter(stdout, 0, 4, 2, ' ', 0)
-		fmt.Fprintln(tw, "ID\tNETWORK\tUSER\tDESCRIPTION\tEXPIRES\tLAST USED")
+		fmt.Fprintln(tw, "ID\tNETWORK\tUSER\tSUBJECT\tDESCRIPTION\tEXPIRES\tLAST USED")
 		for _, t := range toks {
 			network := "(server)"
 			if t.NetworkID != nil {
@@ -76,13 +77,17 @@ func tokenCmd(ctx context.Context, c *cc.Client, o tokenOpts, stdout, stderr io.
 			if t.UserID != nil {
 				user = *t.UserID
 			}
-			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", t.ID, network, user, dash(t.Description),
+			subject := "-"
+			if t.Subject != nil {
+				subject = *t.Subject
+			}
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", t.ID, network, user, subject, dash(t.Description),
 				tokTime(t.ExpiresAt, "never"), tokTime(t.LastUsedAt, "never"))
 		}
 		return tw.Flush()
 	case "create":
 		if len(o.pos) != 0 {
-			return errors.New("usage: relnet token create [-network NET] [-ttl D] [-description D]")
+			return errors.New("usage: relnet token create [-network NET [-subject agent:NAME]] [-ttl D] [-description D]")
 		}
 		t, err := c.CreateAPIToken(ctx, o.req)
 		if err != nil {
@@ -94,6 +99,9 @@ func tokenCmd(ctx context.Context, c *cc.Client, o tokenOpts, stdout, stderr io.
 		scope := "server-scoped"
 		if o.req.Network != "" {
 			scope = "scoped to network " + o.req.Network
+		}
+		if o.req.Subject != "" {
+			scope += ", only asks for access as " + o.req.Subject
 		}
 		fmt.Fprintf(stderr, "created API token %s (%s), expires %s; the secret is shown only once:\n",
 			t.ID, scope, tokTime(t.ExpiresAt, "never"))

@@ -189,6 +189,15 @@ API client (uses RELNET_API, RELNET_API_TOKEN, RELNET_NETWORK; -json for raw out
       (T: node:<name or id>, an IPv4 or IPv6 address, host:<name> or autogroup:internet;
       a bare name is a node; -from host:/LAN IP: through a router with -lan-ingress)
       Exit status 0 when allowed, 1 when denied (for scripts and CI).
+  relnet access request [-network NET] -target T -ports P[,P...] -reason R [-ttl 1h]
+      Ask for access for yourself (an account of the web panel, or an
+      agent token); somebody who may give access decides within 24 h.
+  relnet access requests [-network NET] [-status pending|approved|denied|cancelled|expired] [-mine]
+      The network's requests; -mine: only your own.
+  relnet access approve -network NET <id> [-ports P[,P...]] [-ttl D]
+  relnet access deny -network NET <id> [-reason R]
+      approve can give fewer ports or less time than asked for, never more;
+      the time counts from the approval.
   relnet events [-network NET] [-type T[,T...]] [-f]
   relnet webhook create -network NET -url URL [-events T[,T...]] [-description D] [-disabled]
   relnet webhook list -network NET
@@ -205,8 +214,9 @@ API client (uses RELNET_API, RELNET_API_TOKEN, RELNET_NETWORK; -json for raw out
   relnet acl rollback -network NET [-yes] <version>
       A change that takes people out of members disables their nodes: validate
       lists them, set and rollback ask first (-yes: don't ask).
-  relnet token list | create [-network NET] [-ttl D] [-description D] | revoke <id>
-      create prints the secret once; list never shows it.
+  relnet token list | create [-network NET [-subject agent:NAME]] [-ttl D] [-description D] | revoke <id>
+      create prints the secret once; list never shows it. -subject
+      makes an agent token: it can only ask for access, for that identity.
   relnet token rotate <id> [-grace 1h]
   relnet login | logout | whoami        (SSO; the token is kept in your user config)
   relnet login -token-stdin

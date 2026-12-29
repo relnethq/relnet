@@ -64,6 +64,19 @@ func TestCLI_Token(t *testing.T) {
 		t.Fatal("network token created a server token")
 	}
 
+	// An agent token: list and whoami say so.
+	out, info, err = run(admin, tokenOpts{sub: "create", req: cc.APITokenCreate{Network: "lab", Subject: "agent:bot"}})
+	if err != nil || !strings.HasPrefix(out, "rlg_") || !strings.Contains(info, "only asks for access as agent:bot") {
+		t.Fatalf("create -subject: %v %q %q", err, out, info)
+	}
+	w := mustK[*cc.Whoami](t)((&cc.Client{BaseURL: admin.BaseURL, Token: strings.TrimSpace(out)}).Whoami(ctx))
+	if s := describeWhoami(w); !strings.Contains(s, "only asks for access as agent:bot") {
+		t.Errorf("whoami: %s", s)
+	}
+	if out, _, err = run(admin, tokenOpts{sub: "list"}); err != nil || !strings.Contains(out, "agent:bot") {
+		t.Fatalf("list: %v\n%s", err, out)
+	}
+
 	// revoke: the token stops working.
 	if _, info, err = run(admin, tokenOpts{sub: "revoke", pos: []string{other.ID}}); err != nil || !strings.Contains(info, "revoked") {
 		t.Fatalf("revoke: %v %q", err, info)

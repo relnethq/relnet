@@ -361,5 +361,8 @@ func describeWhoami(w *cc.Whoami) string {
 	if w.User != nil {
 		s += fmt.Sprintf(", signed in as user:%s (%s)", w.User.Email, w.User.Issuer)
 	}
+	if w.Subject != nil {
+		s += ", only asks for access as " + *w.Subject
+	}
 	return s
 }

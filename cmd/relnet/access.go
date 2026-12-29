@@ -15,7 +15,8 @@ import (
 	cc "relnet/internal/controlclient"
 )
 
-// runAccess is `relnet access create | list | revoke | check`.
+// runAccess is `relnet access create | list | revoke | check`, and those of
+// access requests (access_requests.go).
 func runAccess(args []string) {
 	if len(args) == 0 {
 		fmt.Print(usage)
@@ -30,6 +31,8 @@ func runAccess(args []string) {
 		runAccessRevoke(args[1:])
 	case "check":
 		runAccessCheck(args[1:])
+	case "request", "requests", "approve", "deny":
+		runAccessRequests(args)
 	default:
 		fmt.Print(usage)
 		os.Exit(2)
