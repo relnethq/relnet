@@ -247,7 +247,7 @@ func (s *Server) createAccess(r *http.Request, c *caller) (int, any, error) {
 		return 0, nil, err
 	}
 	ctx := r.Context()
-	nodeExists := func(name string) (bool, bool, error) { return s.accessNodeExists(ctx, net.pk, name) }
+	nodeExists := func(name string) (bool, bool, error) { return s.accessNodeExists(ctx, s.db, net.pk, name) }
 
 	var v validation
 	mintJoinKey := false
@@ -287,7 +287,7 @@ func (s *Server) createAccess(r *http.Request, c *caller) (int, any, error) {
 			mintJoinKey = true
 		}
 	}
-	if err := s.checkAccessTarget(ctx, net.pk, req.Target, &v); err != nil {
+	if err := s.checkAccessTarget(ctx, s.db, net.pk, req.Target, &v); err != nil {
 		return 0, nil, err
 	}
 	ports := accessPorts(req.Ports, &v)
@@ -299,38 +299,21 @@ func (s *Server) createAccess(r *http.Request, c *caller) (int, any, error) {
 		return 0, nil, err
 	}
 
-	now := fromMS(ms(s.now()))
-	expires := now.Add(ttl)
-	id := newID("acc")
-	var joinKey string
+	g := newGrant{networkPK: net.pk, subject: req.Subject, target: req.Target, ports: ports, ttl: ttl, description: req.Description}
+	var (
+		id      string
+		joinKey string
+	)
 	err = s.tx(ctx, func(tx *sql.Tx, ch *txState) error {
-		ch.bump(net.pk) // H2: a new grant can change maps
-		portsJSON, _ := json.Marshal(ports)
-		var accessPK int64
-		err := tx.QueryRowContext(ctx, `INSERT INTO access
-			(id, network_pk, subject, target, ports, description, created_at, expires_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING pk`,
-			id, net.pk, req.Subject, req.Target, string(portsJSON), req.Description, ms(now), ms(expires)).Scan(&accessPK)
+		a, err := s.insertAccess(ctx, tx, ch, g)
 		if err != nil {
 			return err
 		}
+		id = a.ID
 		if mintJoinKey {
-			var hash []byte
-			joinKey, hash = newSecret("rla")
-			_, err = tx.ExecContext(ctx, `INSERT INTO auth_keys
-				(id, network_pk, access_pk, description, hash, reusable, ephemeral, created_at, expires_at, created_by)
-				VALUES (?, ?, ?, ?, ?, 0, 1, ?, ?, ?)`,
-				newID("ak"), net.pk, accessPK, "join key for "+id, hash, ms(now), ms(expires), c.aclAuthor()) // M7: created_by
-			if err != nil {
-				return err
-			}
+			joinKey, err = s.mintJoinKey(ctx, tx, a, c.aclAuthor())
 		}
-		a, err := s.loadAccess(ctx, tx, `a.id = ?`, id)
-		if err != nil {
-			return err
-		}
-		ch.emit(&a.NetworkID, EventAccessCreated, a.accessJSON) // without the join key
-		return nil
+		return err
 	})
 	if err != nil {
 		return 0, nil, err
@@ -341,6 +324,49 @@ func (s *Server) createAccess(r *http.Request, c *caller) (int, any, error) {
 	}
 	a.JoinKey = joinKey
 	return http.StatusCreated, a.accessJSON, nil
+}
+
+// newGrant is a validated grant about to be inserted.
+type newGrant struct {
+	networkPK       int64
+	subject, target string
+	ports           []int
+	ttl             time.Duration
+	description     string
+}
+
+// insertAccess creates grant g, valid from now, bumps the network's map and
+// emits access.created. createAccess and the approval of an access request
+// share it.
+func (s *Server) insertAccess(ctx context.Context, tx *sql.Tx, ch *txState, g newGrant) (*accessRow, error) {
+	ch.bump(g.networkPK) // H2: a new grant can change maps
+	now := fromMS(ms(s.now()))
+	portsJSON, _ := json.Marshal(g.ports)
+	var pk int64
+	err := tx.QueryRowContext(ctx, `INSERT INTO access
+		(id, network_pk, subject, target, ports, description, created_at, expires_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING pk`,
+		newID("acc"), g.networkPK, g.subject, g.target, string(portsJSON), g.description, ms(now), ms(now.Add(g.ttl))).Scan(&pk)
+	if err != nil {
+		return nil, err
+	}
+	a, err := s.loadAccess(ctx, tx, `a.pk = ?`, pk)
+	if err != nil {
+		return nil, err
+	}
+	ch.emit(&a.NetworkID, EventAccessCreated, a.accessJSON) // without a join key
+	return a, nil
+}
+
+// mintJoinKey makes the join key of identity grant a: single use, for an
+// ephemeral node, and it expires with the grant.
+func (s *Server) mintJoinKey(ctx context.Context, tx *sql.Tx, a *accessRow, author string) (string, error) {
+	key, hash := newSecret("rla")
+	_, err := tx.ExecContext(ctx, `INSERT INTO auth_keys
+		(id, network_pk, access_pk, description, hash, reusable, ephemeral, created_at, expires_at, created_by)
+		VALUES (?, ?, ?, ?, ?, 0, 1, ?, ?, ?)`,
+		newID("ak"), a.networkPK, a.pk, "join key for "+a.ID, hash, ms(s.now()), ms(a.ExpiresAt), author) // M7: created_by
+	return key, err
 }
 
 func (s *Server) pathAccess(r *http.Request, c *caller) (*accessRow, error) {
@@ -429,21 +455,22 @@ func (s *Server) revokeAccess(r *http.Request, c *caller) (int, any, error) {
 // network, and whether it joined as an identity (join key): node:/tag:
 // selectors never match those (P2), so a grant naming one would never have
 // any effect and is refused.
-func (s *Server) accessNodeExists(ctx context.Context, networkPK int64, name string) (exists, identity bool, err error) {
+func (s *Server) accessNodeExists(ctx context.Context, q querier, networkPK int64, name string) (exists, identity bool, err error) {
 	var n, ident int
-	err = s.db.QueryRowContext(ctx, `SELECT count(*), count(n.subject) FROM nodes n
+	err = q.QueryRowContext(ctx, `SELECT count(*), count(n.subject) FROM nodes n
 		WHERE n.network_pk = ? AND n.name = ? AND `+liveNodes,
 		append([]any{networkPK, name}, s.liveArgs()...)...).Scan(&n, &ident)
 	return n > 0, ident > 0, err
 }
 
-// checkAccessTarget validates a grant's target (createAccess, updateAccess).
-func (s *Server) checkAccessTarget(ctx context.Context, networkPK int64, target string, v *validation) error {
+// checkAccessTarget validates a grant's target (createAccess, updateAccess,
+// access requests).
+func (s *Server) checkAccessTarget(ctx context.Context, q querier, networkPK int64, target string, v *validation) error {
 	kind, name, _ := strings.Cut(target, ":")
 	switch {
 	case kind == "host" || kind == "cidr":
 		// M5 (Q14): a prefix behind a subnet router (routes_glue.go).
-		msg, err := s.routeTargetProblem(ctx, s.db, networkPK, target)
+		msg, err := s.routeTargetProblem(ctx, q, networkPK, target)
 		if err != nil {
 			return err
 		}
@@ -453,7 +480,7 @@ func (s *Server) checkAccessTarget(ctx context.Context, networkPK int64, target 
 	case (kind != "node" && kind != "tag") || !dnsLabel.MatchString(name):
 		v.add("target", "must be node:<name>, tag:<tag>, host:<name> or cidr:<prefix>")
 	case kind == "node":
-		ok, ident, err := s.accessNodeExists(ctx, networkPK, name)
+		ok, ident, err := s.accessNodeExists(ctx, q, networkPK, name)
 		if err != nil {
 			return err
 		}
@@ -529,7 +556,7 @@ func (s *Server) updateAccess(r *http.Request, c *caller) (int, any, error) {
 	var v validation
 	if req.Target != nil {
 		target = *req.Target
-		if err := s.checkAccessTarget(ctx, a.networkPK, target, &v); err != nil {
+		if err := s.checkAccessTarget(ctx, s.db, a.networkPK, target, &v); err != nil {
 			return 0, nil, err
 		}
 	}

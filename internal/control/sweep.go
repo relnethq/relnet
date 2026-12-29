@@ -12,6 +12,8 @@ import (
 //
 //  1. s.sweepAccess (access_sweep.go): grants that expired → ended_at,
 //     access.expired, their join-key nodes removed (reason access_expired).
+//     Then s.sweepAccessRequests (access_requests.go): pending access
+//     requests nobody decided in time (access_request.expired).
 //  2. sweepNodes: nodes past their own TTL (reason expired) or ephemeral and
 //     inactive (reason inactive).
 //  3. s.sweepKeys (keyrot_glue.go, M4): rotation overlaps that ended
@@ -28,6 +30,9 @@ import (
 // peers are told.
 func (s *Server) Sweep(ctx context.Context) error {
 	if err := s.sweepAccess(ctx); err != nil {
+		return err
+	}
+	if err := s.sweepAccessRequests(ctx); err != nil {
 		return err
 	}
 	if err := s.sweepNodes(ctx); err != nil {

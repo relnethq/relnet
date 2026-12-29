@@ -662,7 +662,8 @@ info:
       `/{id}/approve` and `/{id}/deny`), `auto_approvers.access` in the ACL
       document, events `access_request.created`, `.approved`, `.denied`,
       `.cancelled` and `.expired`, problem codes `request_not_pending`,
-      `request_not_approved`, `request_claimed` and `request_limit`. `GET
+      `request_not_approved`, `request_claimed`, `request_limit` and
+      `requester_gone`. `GET
       /v1/me/access` also answers for an agent token. Webhooks to
       `hooks.slack.com` get a Slack message. Additive, except that last
       one.
@@ -1387,7 +1388,8 @@ paths:
         longer exists. An empty body gives what was asked for. Emits
         `access_request.approved` and `access.created`. No join key: the
         agent claims it. `409 request_not_pending` if it was decided,
-        cancelled or expired meanwhile.
+        cancelled or expired meanwhile, `409 requester_gone` if the agent
+        token that asked expired.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -3864,7 +3866,7 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
     Conflict:
-      description: Conflicts with existing state (`conflict`, `name_taken`, `node_referenced`, `idempotency_in_progress`, `key_reused`, `user_email_conflict`, `user_email_named`, `invite_email_mismatch`, `last_admin`, `not_local_account`, `role_name_taken`, `role_limit`, `role_in_use`, `role_builtin`, `access_not_active`, `request_not_pending`, `request_not_approved`, `request_claimed`, `request_limit`)
+      description: Conflicts with existing state (`conflict`, `name_taken`, `node_referenced`, `idempotency_in_progress`, `key_reused`, `user_email_conflict`, `user_email_named`, `invite_email_mismatch`, `last_admin`, `not_local_account`, `role_name_taken`, `role_limit`, `role_in_use`, `role_builtin`, `access_not_active`, `request_not_pending`, `request_not_approved`, `request_claimed`, `request_limit`, `requester_gone`)
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
@@ -3981,6 +3983,7 @@ components:
             - request_not_approved
             - request_claimed
             - request_limit
+            - requester_gone
         detail: { type: string }
         errors:
           type: array
@@ -5350,7 +5353,7 @@ components:
         ttl:
           allOf: [{ $ref: "#/components/schemas/Ttl" }]
           description: Default 1h, max 90d.
-        reason: { type: string, minLength: 1, maxLength: 200 }
+        reason: { type: string, minLength: 1, maxLength: 200, description: "Kept as one line; control characters are `422`." }
     AccessRequestApprove:
       type: object
       additionalProperties: false

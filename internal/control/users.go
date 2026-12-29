@@ -211,6 +211,10 @@ func (s *Server) deleteUser(r *http.Request, c *caller) (int, any, error) {
 		if err := s.routesNodesRemoved(ctx, tx, ch, before); err != nil {
 			return err
 		}
+		// Nobody approves a request of somebody who is gone.
+		if err := s.cancelRequestsOf(ctx, tx, ch, "requester_user_pk", u.pk, c.aclAuthor()); err != nil {
+			return err
+		}
 		// Its tokens and login flows go with it (ON DELETE CASCADE); said
 		// explicitly for the tokens.
 		if _, err := tx.ExecContext(ctx, `DELETE FROM api_tokens WHERE user_pk = ?`, u.pk); err != nil {

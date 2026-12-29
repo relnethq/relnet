@@ -150,6 +150,7 @@ func (s *Server) runWebhooks(ctx context.Context) {
 type webhookRow struct {
 	netPK       int64
 	netID       string
+	netName     string
 	id          string
 	url         string
 	secret      []byte
@@ -164,10 +165,10 @@ func (s *Server) loadWebhookRow(ctx context.Context, pk int64) (*webhookRow, err
 		w     webhookRow
 		types string
 	)
-	err := s.db.QueryRowContext(ctx, `SELECT w.network_pk, n.id, w.id, w.url, w.secret, w.event_types, w.enabled,
+	err := s.db.QueryRowContext(ctx, `SELECT w.network_pk, n.id, n.name, w.id, w.url, w.secret, w.event_types, w.enabled,
 			w.cursor_seq, w.next_attempt_at
 		FROM webhooks w JOIN networks n ON n.pk = w.network_pk WHERE w.pk = ?`, pk).
-		Scan(&w.netPK, &w.netID, &w.id, &w.url, &w.secret, &types, &w.enabled, &w.cursor, &w.nextAttempt)
+		Scan(&w.netPK, &w.netID, &w.netName, &w.id, &w.url, &w.secret, &types, &w.enabled, &w.cursor, &w.nextAttempt)
 	if err != nil {
 		return nil, err
 	}
@@ -339,7 +340,11 @@ func (s *Server) deliver(ctx context.Context, w *webhookRow, ev *eventJSON) deli
 		res.err = err.Error()
 		return res
 	}
-	body, err := json.Marshal(ev)
+	var payload any = ev
+	if isSlack(w.url) {
+		payload = s.slackMessage(ev, w.netName)
+	}
+	body, err := json.Marshal(payload)
 	if err != nil {
 		res.err = err.Error()
 		return res

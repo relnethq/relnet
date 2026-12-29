@@ -75,22 +75,38 @@ func (s *Server) checkAccess(r *http.Request, c *caller) (int, any, error) {
 	if err := decodeJSON(r, &req); err != nil {
 		return 0, nil, err
 	}
+	res, err := s.accessCheck(r.Context(), req.From, req.To, req.Port, func(q querier) (int64, error) {
+		net, err := s.pathNetwork(r, q, c)
+		if err != nil {
+			return 0, err
+		}
+		return net.pk, nil
+	})
+	if err != nil {
+		return 0, nil, err
+	}
+	return http.StatusOK, res, nil
+}
+
+// accessCheck is checkAccess for the network that network returns (called
+// once from and to are well formed).
+func (s *Server) accessCheck(ctx context.Context, from, dst string, port int, network func(querier) (int64, error)) (*accessCheckJSON, error) {
 	var v validation
-	fromRef, fromIsNode := strings.CutPrefix(req.From, "node:")
-	fromUser := strings.HasPrefix(req.From, "user:")
+	fromRef, fromIsNode := strings.CutPrefix(from, "node:")
+	fromUser := strings.HasPrefix(from, "user:")
 	// M6: a bare name is a node (node:<name>), and a LAN machine behind a
 	// router with lan_ingress is host:<name> or its address (an address
 	// that is a node's mesh IP is that node; resolved below).
-	if bareNodeRef(req.From) {
-		fromRef, fromIsNode = req.From, true
+	if bareNodeRef(from) {
+		fromRef, fromIsNode = from, true
 	}
-	fromAddr, fromAddrErr := netip.ParseAddr(req.From)
-	fromLAN := !fromIsNode && (strings.HasPrefix(req.From, acl.HostPrefix) || (fromAddrErr == nil && fromAddr.Zone() == ""))
+	fromAddr, fromAddrErr := netip.ParseAddr(from)
+	fromLAN := !fromIsNode && (strings.HasPrefix(from, acl.HostPrefix) || (fromAddrErr == nil && fromAddr.Zone() == ""))
 	const fromHelp = "must be node:<name or id>, user:<email>, an identity subject such as agent:deploy-bot, " +
 		"or a LAN machine behind a router with lan_ingress (host:<name> or its IPv4 address)"
-	switch m := subjectRe.FindStringSubmatch(req.From); {
+	switch m := subjectRe.FindStringSubmatch(from); {
 	case fromLAN:
-		if h, ok := strings.CutPrefix(req.From, acl.HostPrefix); ok && !dnsLabel.MatchString(h) {
+		if h, ok := strings.CutPrefix(from, acl.HostPrefix); ok && !dnsLabel.MatchString(h) {
 			v.add("from", "host: must name a host of the ACL (host:<lowercase DNS label>)")
 		}
 	case fromIsNode && fromRef == "":
@@ -104,47 +120,46 @@ func (s *Server) checkAccess(r *http.Request, c *caller) (int, any, error) {
 	// node), host:<name> or autogroup:internet (routeCheckTarget). M6:
 	// also an IPv6 address (a node's mesh IPv6 is that node) and a bare
 	// node name.
-	toRef, toIsNode := strings.CutPrefix(req.To, "node:")
-	if bareNodeRef(req.To) {
-		toRef, toIsNode = req.To, true
+	toRef, toIsNode := strings.CutPrefix(dst, "node:")
+	if bareNodeRef(dst) {
+		toRef, toIsNode = dst, true
 	}
-	toAddr, addrErr := netip.ParseAddr(req.To)
-	_, _, toSite, siteErr := acl.CutSite(req.To) // M8: a network of one site
+	toAddr, addrErr := netip.ParseAddr(dst)
+	_, _, toSite, siteErr := acl.CutSite(dst) // M8: a network of one site
 	switch {
 	case toSite && siteErr != nil:
 		v.add("to", "%v", siteErr)
 	case toSite: // resolved below (routeCheckTarget)
 	case toIsNode && toRef == "":
 		v.add("to", toHelp)
-	case toIsNode, req.To == acl.Internet:
-	case strings.HasPrefix(req.To, acl.HostPrefix):
-		if !dnsLabel.MatchString(strings.TrimPrefix(req.To, acl.HostPrefix)) {
+	case toIsNode, dst == acl.Internet:
+	case strings.HasPrefix(dst, acl.HostPrefix):
+		if !dnsLabel.MatchString(strings.TrimPrefix(dst, acl.HostPrefix)) {
 			v.add("to", "host: must name a host of the ACL (host:<lowercase DNS label>)")
 		}
 	case addrErr == nil && toAddr.Zone() == "":
 	default:
 		v.add("to", toHelp)
 	}
-	if req.Port < 1 || req.Port > 65535 {
+	if port < 1 || port > 65535 {
 		v.add("port", "must be between 1 and 65535")
 	}
 	if err := v.err(); err != nil {
-		return 0, nil, err
+		return nil, err
 	}
 
-	ctx := r.Context()
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
-		return 0, nil, err
+		return nil, err
 	}
 	defer tx.Rollback()
-	net, err := s.pathNetwork(r, tx, c)
+	netPK, err := network(tx)
 	if err != nil {
-		return 0, nil, err
+		return nil, err
 	}
-	in, err := s.loadPolicyInput(ctx, tx, net.pk)
+	in, err := s.loadPolicyInput(ctx, tx, netPK)
 	if err != nil {
-		return 0, nil, err
+		return nil, err
 	}
 	var (
 		to     *nodeRow
@@ -155,10 +170,10 @@ func (s *Server) checkAccess(r *http.Request, c *caller) (int, any, error) {
 			v.add("to", "no live node %q", toRef)
 		}
 	} else if to = in.nodeByIP(toAddr); to == nil {
-		if target, err = s.routeCheckTarget(ctx, tx, net.pk, req.To, toAddr, in.via64); err != nil {
-			return 0, nil, err
+		if target, err = s.routeCheckTarget(ctx, tx, netPK, dst, toAddr, in.via64); err != nil {
+			return nil, err
 		} else if target == nil {
-			v.add("to", "no %s in the network's ACL hosts", req.To)
+			v.add("to", "no %s in the network's ACL hosts", dst)
 		} else if target.problem != "" {
 			v.add("to", "%s", target.problem)
 		}
@@ -171,13 +186,13 @@ func (s *Server) checkAccess(r *http.Request, c *caller) (int, any, error) {
 	}
 	if fromLAN {
 		if err := v.err(); err != nil {
-			return 0, nil, err
+			return nil, err
 		}
-		res, err := s.checkLAN(ctx, tx, net.pk, in, req.From, fromAddr, to, target, req.Port)
+		res, err := s.checkLAN(ctx, tx, netPK, in, from, fromAddr, to, target, port)
 		if err != nil {
-			return 0, nil, err
+			return nil, err
 		}
-		return http.StatusOK, res, nil
+		return res, nil
 	}
 
 	// Candidate subject nodes: the real node, the person's hypothetical SSO
@@ -187,8 +202,8 @@ func (s *Server) checkAccess(r *http.Request, c *caller) (int, any, error) {
 	fromIdentity := !fromIsNode && !fromUser
 	switch {
 	case fromUser:
-		owner := req.From
-		froms = append(froms, policy.Node{ID: "check:" + req.From, Name: "~check", Owner: &owner})
+		owner := from
+		froms = append(froms, policy.Node{ID: "check:" + from, Name: "~check", Owner: &owner})
 	case fromIsNode:
 		f := in.resolveNodeRef(fromRef)
 		if f == nil {
@@ -199,24 +214,24 @@ func (s *Server) checkAccess(r *http.Request, c *caller) (int, any, error) {
 		}
 	default:
 		for _, g := range in.grants {
-			if g.Subject == req.From && (g.Source == policy.SourceAccess || g.Source == "") {
-				subj, id := req.From, g.ID
+			if g.Subject == from && (g.Source == policy.SourceAccess || g.Source == "") {
+				subj, id := from, g.ID
 				froms = append(froms, policy.Node{ID: "check:" + g.ID, Name: "~check", Subject: &subj, AccessID: &id})
 			}
 		}
 	}
 	if err := v.err(); err != nil {
-		return 0, nil, err
+		return nil, err
 	}
 	res := accessCheckJSON{Policy: in.policy, AccessIDs: []string{}, ACLRules: []string{}, ViaRouters: []string{}}
 	// M5.1: a disabled node is in no map: unreachable, and reaches nothing.
 	if (fromIsNode && in.byID[froms[0].ID].Disabled != nil) || (to != nil && to.Disabled != nil) {
 		res.Reason = checkNodeDisabled
-		return http.StatusOK, res, nil
+		return &res, nil
 	}
 	if target != nil {
-		if err := s.checkRoute(ctx, tx, net.pk, in, froms, target, req.Port, &res); err != nil {
-			return 0, nil, err
+		if err := s.checkRoute(ctx, tx, netPK, in, froms, target, port, &res); err != nil {
+			return nil, err
 		}
 		if res.Allowed && !target.internet { // M7: who the LAN behind the router sees
 			v6 := target.prefix.Addr().Is6()
@@ -227,11 +242,11 @@ func (s *Server) checkAccess(r *http.Request, c *caller) (int, any, error) {
 				res.SeenAs = meshIP(in.byID[froms[0].ID], v6)
 			}
 		}
-		return http.StatusOK, res, nil
+		return &res, nil
 	}
 	if fromIsNode && froms[0].ID == to.ID {
 		res.Allowed, res.Reason = true, checkSameNode
-		return http.StatusOK, res, nil
+		return &res, nil
 	}
 
 	now := s.now()
@@ -247,7 +262,7 @@ func (s *Server) checkAccess(r *http.Request, c *caller) (int, any, error) {
 				continue
 			}
 			for _, rule := range view.In {
-				if !rule.All && !slices.Contains(rule.Ports, req.Port) {
+				if !rule.All && !slices.Contains(rule.Ports, port) {
 					continue
 				}
 				if len(rule.Dst)+len(rule.DstSite)+len(rule.SrcLAN) > 0 || rule.Internet {
@@ -286,7 +301,7 @@ func (s *Server) checkAccess(r *http.Request, c *caller) (int, any, error) {
 	default:
 		res.Reason = checkNoGrant
 	}
-	return http.StatusOK, res, nil
+	return &res, nil
 }
 
 const toHelp = "must be node:<name or id> (or the bare name), an IP address, host:<name>, " +

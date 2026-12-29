@@ -409,6 +409,10 @@ func (s *Server) deleteAPIToken(r *http.Request, c *caller) (int, any, error) {
 		if err != nil {
 			return err
 		}
+		// Nobody approves a request of an agent token that is gone.
+		if err := s.cancelRequestsOf(r.Context(), tx, ch, "requester_token_pk", pk, c.aclAuthor()); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(r.Context(), `DELETE FROM api_tokens WHERE pk = ?`, pk); err != nil {
 			return err
 		}

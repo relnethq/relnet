@@ -212,10 +212,10 @@ var gatedRoutes = map[string]gatedRoute{
 	"GET /v1/networks/{network}/webhooks/{id}/deliveries": {gate: "webhooks:read"},
 	"POST /v1/networks/{network}/webhooks/{id}/test":      {gate: gateAdmin},
 
-	"GET /v1/networks/{network}/access-requests":               {gate: "access:read", status: 501},
-	"GET /v1/networks/{network}/access-requests/{id}":          {gate: "access:read", status: 501},
-	"POST /v1/networks/{network}/access-requests/{id}/approve": {gate: "access:write", status: 501},
-	"POST /v1/networks/{network}/access-requests/{id}/deny":    {gate: "access:write", status: 501},
+	"GET /v1/networks/{network}/access-requests":               {gate: "access:read"},
+	"GET /v1/networks/{network}/access-requests/{id}":          {gate: "access:read"},
+	"POST /v1/networks/{network}/access-requests/{id}/approve": {gate: "access:write"},
+	"POST /v1/networks/{network}/access-requests/{id}/deny":    {gate: "access:write"},
 }
 
 // holds reports whether a role with perms passes gate.
@@ -304,7 +304,8 @@ func matrixPath(t *testing.T, e *env, n int, route string) string {
 		}
 		id = a.ID
 	case strings.Contains(path, "/access-requests/"):
-		id = "areq_x"
+		bot := e.client(e.agentToken("lab", "agent:bot"))
+		id = must[*cc.AccessRequest](t)(bot.CreateAccessRequest(ctx, cc.AccessRequestCreate{Target: "node:db", Ports: []int{22}, Reason: "matrix"})).ID
 	case strings.Contains(path, "/webhooks/"):
 		id = webhook(t, e, "lab", cc.WebhookCreate{URL: "https://hooks.example.com/x"}).ID
 	case strings.Contains(path, "/invites/"):
