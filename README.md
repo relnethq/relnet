@@ -5,13 +5,16 @@
   </picture>
 </p>
 
-<p align="center">A self-hosted private network for your machines, your team and your AI agents, built on WireGuard.</p>
+<p align="center">Private access for your AI agents, your team and your machines, on a server you run. Built on WireGuard.</p>
 
 <p align="center">
   <a href="https://docs.relnet.dev">Documentation</a> ·
   <a href="https://docs.relnet.dev/quickstart">Quickstart</a> ·
   <a href="https://relnet.dev/changelog/">Changelog</a>
 </p>
+
+Your AI agents ask for the access they need, you approve it, and it ends on its own: the database for two hours, not the
+whole network. People and machines use the same private network, with permanent rules.
 
 WireGuard encrypts and moves the packets. relnet does everything around it: keys, IP addresses, NAT traversal,
 DNS, access rules, and access that expires on its own. You run one server, install one binary on each machine, and
